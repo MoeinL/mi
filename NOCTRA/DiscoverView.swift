@@ -220,14 +220,14 @@ struct DiscoverDashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             heading("流媒体 Top 10", subtitle: "来自 TMDB Watch Providers 的地区剧集榜")
             if catalog.providers.isEmpty { emptyHint(catalog.didLoad ? "TMDB 未返回可用平台" : "正在载入播出平台…") }
-            else ScrollView(.horizontal, showsIndicators: false) {
+            else { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(Array(catalog.providers.prefix(10).enumerated()), id: \.element.id) { _, provider in
                         VStack(alignment: .leading, spacing: 10) {
                             HStack { Image(systemName: "laurel.leading").foregroundStyle(Color(red: 0.72, green: 0.57, blue: 0.28)); Text(provider.name.uppercased()).font(.caption.weight(.black)).lineLimit(1); Image(systemName: "laurel.trailing").foregroundStyle(Color(red: 0.72, green: 0.57, blue: 0.28)) }.frame(maxWidth: .infinity)
                             let titles = catalog.providerTitles[provider.id] ?? []
                             if titles.isEmpty { emptyHint("此平台暂无匹配剧集") }
-                            else ScrollView(.horizontal, showsIndicators: false) {
+                            else { ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 7) { ForEach(Array(titles.prefix(10).enumerated()), id: \.element.id) { rank, item in
                                     NavigationLink { DTMDBMetadataDetail(item: item) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
@@ -236,10 +236,11 @@ struct DiscoverDashboardView: View {
                                     }
                                     }.buttonStyle(.plain)
                                 } }
-                            }
+                            } }
                         }.padding(13).frame(width: 326, alignment: .leading).background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
                     }
                 }
+            }
             }
         }.padding(.horizontal, 20)
     }
@@ -247,7 +248,7 @@ struct DiscoverDashboardView: View {
         VStack(alignment: .leading, spacing: 13) {
             heading("播出平台", subtitle: "平台 Logo · 2 × 3 斜拼片单")
             if catalog.providers.isEmpty { emptyHint(catalog.apiKeyMissing ? "载入 Watch Providers 平台目录" : (catalog.didLoad ? "平台目录暂不可用" : "正在载入平台…")) }
-            else ScrollView(.horizontal, showsIndicators: false) {
+            else { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) { ForEach(Array(catalog.providers.prefix(8).enumerated()), id: \.element.id) { i, provider in
                     let titles = catalog.providerTitles[provider.id] ?? []
                     HStack(spacing: 8) {
@@ -272,7 +273,7 @@ struct DiscoverDashboardView: View {
                         }.rotationEffect(.degrees(8))
                     }.padding(13).frame(width: 265, height: 138).background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 18)).clipShape(RoundedRectangle(cornerRadius: 18))
                 } }
-            }
+            } }
         }.padding(.horizontal, 20)
     }
 
