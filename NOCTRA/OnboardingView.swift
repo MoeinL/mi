@@ -98,9 +98,10 @@ private struct OBPageShell<Content: View>: View {
                 }.padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 16)
                     .blur(radius: revealed ? 0 : 10).opacity(revealed ? 1 : 0)
                     .onChange(of: active) { isActive in
-                        guard isActive else { return }
-                        revealed = false
-                        if reducedMotion { revealed = true }
+                        if !isActive {
+                            var transaction = Transaction(); transaction.disablesAnimations = true
+                            withTransaction(transaction) { revealed = false }
+                        } else if reducedMotion { revealed = true }
                         else { withAnimation(.easeOut(duration: 0.45)) { revealed = true } }
                     }
                     .onAppear { if active { if reducedMotion { revealed = true } else { withAnimation(.easeOut(duration: 0.45)) { revealed = true } } } }
@@ -185,7 +186,7 @@ private struct OBTicket: View {
     let number: Int; let title: String; let angle: Double; let delay: Double; let reducedMotion: Bool; let active: Bool
     @State private var show = false
     private func reveal() { if reducedMotion { show = true } else { withAnimation(.spring(response: 0.55, dampingFraction: 0.78).delay(delay)) { show = true } } }
-    var body: some View { HStack(spacing: 10) { OBPoster(number: number, radius: 7).frame(width: 64, height: 106); VStack(alignment: .leading, spacing: 8) { Text("NOCTRA").font(.system(size: 9, weight: .bold)).tracking(1.3); Text(title).font(.system(size: 11, weight: .bold)).lineLimit(2); Spacer(); HStack(spacing: 2) { ForEach(0..<12, id: \.self) { i in Rectangle().fill(Color.black.opacity(i.isMultiple(of: 3) ? 0.9 : 0.35)).frame(width: i.isMultiple(of: 3) ? 2 : 1, height: 20) } } }.frame(maxWidth: .infinity, alignment: .leading) }.padding(12).frame(width: 214, height: 130).background { OBTicketShape().fill(Color.white, style: FillStyle(eoFill: true)) }.clipShape(Rectangle()).shadow(color: .black.opacity(0.14), radius: 12, y: 8).rotationEffect(.degrees(show ? angle : 0)).scaleEffect(show ? 1 : 0.85).opacity(show ? 1 : 0).onAppear { if active { reveal() } }.onChange(of: active) { if $0 { show = false; reveal() } }.accessibilityHidden(true) }
+    var body: some View { HStack(spacing: 10) { OBPoster(number: number, radius: 7).frame(width: 64, height: 106); VStack(alignment: .leading, spacing: 8) { Text("NOCTRA").font(.system(size: 9, weight: .bold)).tracking(1.3); Text(title).font(.system(size: 11, weight: .bold)).lineLimit(2); Spacer(); HStack(spacing: 2) { ForEach(0..<12, id: \.self) { i in Rectangle().fill(Color.black.opacity(i.isMultiple(of: 3) ? 0.9 : 0.35)).frame(width: i.isMultiple(of: 3) ? 2 : 1, height: 20) } } }.frame(maxWidth: .infinity, alignment: .leading) }.padding(12).frame(width: 214, height: 130).background { OBTicketShape().fill(Color.white, style: FillStyle(eoFill: true)) }.clipShape(Rectangle()).shadow(color: .black.opacity(0.14), radius: 12, y: 8).rotationEffect(.degrees(show ? angle : 0)).scaleEffect(show ? 1 : 0.85).opacity(show ? 1 : 0).onAppear { if active { reveal() } }.onChange(of: active) { isActive in if isActive { reveal() } else { var transaction = Transaction(); transaction.disablesAnimations = true; withTransaction(transaction) { show = false } } }.accessibilityHidden(true) }
 }
 private struct OBTicketShape: Shape {
     func path(in r: CGRect) -> Path { var p = Path(); let mid = r.midY; p.addRoundedRect(in: r, cornerSize: CGSize(width: 10, height: 10)); p.addEllipse(in: CGRect(x: -10, y: mid - 13, width: 26, height: 26)); p.addEllipse(in: CGRect(x: r.maxX - 16, y: mid - 13, width: 26, height: 26)); return p }
@@ -203,7 +204,7 @@ private struct OBSeriesCard: View {
     var body: some View { VStack(alignment: .leading, spacing: 15) {
         HStack(spacing: 14) { OBPoster(number: 12, radius: 10).frame(width: 88, height: 126); VStack(alignment: .leading, spacing: 8) { HStack { Text("THE LAST OF US").font(.system(size: 16, weight: .bold)); Spacer(); Image(systemName: "play.fill").font(.caption) }; Text("S1 · E04  Please Hold My Hand").font(.caption).foregroundColor(.secondary); Spacer(); HStack(spacing: 7) { Image(systemName: "play.tv"); Text("HBO Max") }.font(.caption2).foregroundColor(.secondary); Text("完結").font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(Color.green.opacity(0.14), in: Capsule()).foregroundColor(.green) }.frame(maxHeight: .infinity, alignment: .top) }
         VStack(alignment: .leading, spacing: 7) { HStack { Text("進度").font(.caption.weight(.semibold)); Spacer(); Text("68%").font(.caption.weight(.bold)) }; GeometryReader { geo in ZStack(alignment: .leading) { Capsule().fill(Color.black.opacity(0.08)); Capsule().fill(Color.blue).frame(width: geo.size.width * (appeared ? 0.68 : 0)) } }.frame(height: 7) }
-    }.padding(18).frame(maxWidth: 390).frame(height: 198).background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 22, y: 12).scaleEffect(appeared ? 1 : 0.94).opacity(appeared ? 1 : 0).onAppear { if reducedMotion { appeared = true } else { withAnimation(.spring(response: 0.55, dampingFraction: 0.78)) { appeared = true } } }.accessibilityLabel("The Last of Us，第一季第四集，進度百分之六十八，已完結") }
+    }.padding(18).frame(maxWidth: 390).frame(height: 198).background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 22, y: 12).scaleEffect(appeared ? 1 : 0.94).opacity(appeared ? 1 : 0).onAppear { if active { animate() } }.onChange(of: active) { isActive in if isActive { animate() } else { var transaction = Transaction(); transaction.disablesAnimations = true; withTransaction(transaction) { appeared = false } } }.accessibilityLabel("The Last of Us，第一季第四集，進度百分之六十八，已完結") }
 }
 
 private struct OBPage5: View {
@@ -242,7 +243,7 @@ private struct OBStats: View {
         OBStatCard(title: "每週節奏", value: "演示數據") { OBWeekBars(progress: progress) }.frame(maxWidth: .infinity)
         Text("演示數據 · 內置演示海報 · 非可播放資源").font(.system(size: 10)).foregroundColor(.secondary)
         Text("影片資訊來源 TheMovieDB · NOCTRA 與其非附屬關係").font(.system(size: 9)).foregroundColor(.secondary)
-    }.padding(.vertical, 6).onAppear { if active { animate() } }.onChange(of: active) { if $0 { progress = 0; animate() } }
+    }.padding(.vertical, 6).onAppear { if active { animate() } }.onChange(of: active) { isActive in if isActive { animate() } else { var transaction = Transaction(); transaction.disablesAnimations = true; withTransaction(transaction) { progress = 0 } } }
     }
 }
 private struct OBStatCard<Content: View>: View {
