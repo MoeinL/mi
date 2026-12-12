@@ -11,12 +11,12 @@ checks={
  'PlaybackSupport imports AVKit for controller': 'import AVKit' in (root/'NOCTRA/PlaybackSupport.swift').read_text(),
  'Emby media type maps without Swift keyword collision': 'var mediaType: String?' in swift and 'case mediaType = "Type"' in swift and 'var Type:' not in swift,
  'resume seek awaits AVPlayer async API': 'await candidate.seek(to:' in swift,
- 'SwiftUI labels and catch bindings avoid compiler collisions': 'Button {\n       if page==' in swift and 'LabeledContent("播放器",value:' in swift and 'catch let caught{self.error=caught.localizedDescription}' in swift,
+ 'SwiftUI labels and catch bindings avoid compiler collisions': 'LabeledContent("播放器",value:' in swift and 'catch let caught{self.error=caught.localizedDescription}' in swift,
  'Keychain token storage': 'kSecClassGenericPassword' in swift and 'NOCTRA.Emby.Token' in swift,
  'no password in persisted server model': 'struct ServerProfile: Codable' in swift and 'var password' not in swift.split('struct ServerProfile: Codable',1)[1].split('}',1)[0],
- 'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover' not in swift,
+ 'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover(isPresented:$showingOnboarding)' in swift,
  'independent server page': 'struct ServersView' in swift and 'TabView' in swift,
- 'launch always animates': 'showLaunch=true' in swift and 'playEntrance()' in swift and 'PosterWall' in swift,
+ 'first-run onboarding can be dismissed and replayed': 'onboardingSixPagesDone' in swift and 'OnboardingView { onboardingDone=true }' in swift and '重看引导页' in swift and 'LaunchExperienceView' not in swift,
  'reduce motion respected': 'accessibilityReduceMotion' in swift,
  'Emby PlaybackInfo': 'Items/\\(item.Id)/PlaybackInfo' in swift,
  'resume shelf and progress': 'Items/Resume' in swift and 'endpointSuffix="Progress"' in swift and 'endpointSuffix="Start"' in swift,
@@ -33,6 +33,14 @@ checks={
  'home requests TMDB provider identifiers': 'ProviderIds' in swift and 'Fields":fields' in swift,
  'no GPL media payloads': not any(root.rglob('*.so')) and not any(root.rglob('*.dylib')),
 }
+onboarding=(root/'NOCTRA/OnboardingView.swift').read_text()
+checks.update({
+ 'six separate onboarding scenes': all('struct OBPage'+str(i)+':' in onboarding for i in range(1,7)),
+ 'onboarding uses local-only artwork': 'Image("demo-poster-' in onboarding and not any(x in onboarding for x in ['URLSession','AsyncImage','api_key','URLRequest']),
+ 'twelve bundled poster images are nonempty': all((root/f'NOCTRA/Assets.xcassets/demo-poster-{i:02}.imageset/poster.jpg').stat().st_size>10000 for i in range(1,13)),
+ 'onboarding source and assets are target members': 'OnboardingView.swift in Sources' in project and 'PBXResourcesBuildPhase' in project and 'Assets.xcassets in Resources' in project and 'DemoPosterCredits.json in Resources' in project,
+ 'deployment target remains iOS16': 'IPHONEOS_DEPLOYMENT_TARGET = 16.0;' in project and '.topBarTrailing' not in swift and '.scrollBounceBehavior' not in onboarding,
+})
 failed=[name for name,ok in checks.items() if not ok]
 for name,ok in checks.items(): print(('PASS' if ok else 'FAIL')+' '+name)
 # project file braces sanity, respecting comments and string quotes approximately

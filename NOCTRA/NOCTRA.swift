@@ -6,7 +6,7 @@ import Security
 @main
 struct NoctraApp: App {
     @StateObject private var store = AppStore()
-    var body: some Scene { WindowGroup { RootView().environmentObject(store).preferredColorScheme(.dark) } }
+    var body: some Scene { WindowGroup { RootView().environmentObject(store) } }
 }
 
 struct ServerProfile: Codable, Identifiable, Equatable {
@@ -245,142 +245,24 @@ final class TokenVault {
 }
 
 struct RootView:View {
- @EnvironmentObject var store:AppStore
- @AppStorage("onboardingDone") private var onboardingDone=false
+ @AppStorage("onboardingSixPagesDone") private var onboardingDone=false
  @State private var tab=0
- @State private var showLaunch=true
  var body:some View {
-   ZStack {
-     Color.noctra.ignoresSafeArea()
-     TabView(selection:$tab) {
-       HomeView().tabItem{Label("发现",systemImage:"sparkles")}.tag(0)
-       LibrariesView().tabItem{Label("媒体库",systemImage:"square.grid.2x2")}.tag(1)
-       ServersView().tabItem{Label("服务器",systemImage:"server.rack")}.tag(2)
-       SettingsView().tabItem{Label("设置",systemImage:"slider.horizontal.3")}.tag(3)
-     }.tint(.white)
-     if showLaunch {
-       LaunchExperienceView(isFirstRun:!onboardingDone) {
-         onboardingDone=true
-         withAnimation(.easeOut(duration:0.45)){ showLaunch=false }
-       }
-       .transition(.opacity)
-       .zIndex(10)
+   Group {
+     if !onboardingDone {
+       OnboardingView { onboardingDone=true }
+     } else {
+      TabView(selection:$tab) {
+         HomeView().tabItem{Label("发现",systemImage:"sparkles")}.tag(0)
+         LibrariesView().tabItem{Label("媒体库",systemImage:"square.grid.2x2")}.tag(1)
+         ServersView().tabItem{Label("服务器",systemImage:"server.rack")}.tag(2)
+         SettingsView().tabItem{Label("设置",systemImage:"slider.horizontal.3")}.tag(3)
+       }.tint(.white).preferredColorScheme(.dark)
      }
    }
  }
 }
 
-struct LaunchExperienceView:View {
- let isFirstRun:Bool
- let completion:()->Void
- @Environment(\.accessibilityReduceMotion) private var reduceMotion
- @State private var entered=false
- @State private var drifting=false
- @State private var showCopy=false
- @State private var showControls=false
- @State private var page=0
- @State private var showingOnboarding=false
- private let slides=[
-   ("你的影音，回到光影本身。","原生体验 · 私有媒体 · 无边界观影"),
-   ("一座属于你的影厅","海报墙、继续观看、媒体库、剧季与断点续播。"),
-   ("画质，由片源与设备共同决定","优先 Direct Play；不兼容时才交给 Emby Direct Stream 或 Transcode。")
- ]
- private let posterTones:[Color]=[
-   Color(red:0.28,green:0.18,blue:0.15), Color(red:0.09,green:0.20,blue:0.24),
-   Color(red:0.22,green:0.13,blue:0.24), Color(red:0.18,green:0.20,blue:0.12),
-   Color(red:0.10,green:0.12,blue:0.19), Color(red:0.27,green:0.21,blue:0.10)
- ]
- var body:some View {
-   ZStack {
-     LinearGradient(colors:[Color(red:0.025,green:0.035,blue:0.05),.black,Color(red:0.12,green:0.07,blue:0.05)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
-     PosterWall(entered:entered,drifting:drifting,reduceMotion:reduceMotion,tones:posterTones)
-       .opacity(showingOnboarding ? 0.22 : 0.72)
-       .blur(radius:showingOnboarding ? 3 : 0)
-     LinearGradient(colors:[.black.opacity(0.04),.black.opacity(0.25),.black.opacity(0.94)],startPoint:.top,endPoint:.bottom).ignoresSafeArea()
-     VStack(alignment:.leading,spacing:18) {
-       HStack {
-         Text("N  /  NOCTRA").font(.system(size:13,weight:.bold,design:.rounded)).tracking(3)
-         Spacer()
-         if isFirstRun && showingOnboarding { Button("跳过") { completion() }.foregroundStyle(.white.opacity(0.68)) }
-       }
-       Spacer()
-       if showingOnboarding {
-         onboardingCopy
-       } else {
-         Text("PRIVATE CINEMA").font(.caption.weight(.bold)).tracking(4).foregroundStyle(.orange)
-           .opacity(showCopy ? 1:0).offset(y:showCopy ? 0:12)
-         Text("NOCTRA").font(.system(size:54,weight:.light,design:.serif)).tracking(1)
-           .opacity(showCopy ? 1:0).offset(y:showCopy ? 0:22)
-         Text("让私人影像收藏重新拥有光、声与空间。")
-           .font(.system(size:18,weight:.medium)).foregroundStyle(.white.opacity(0.68))
-           .opacity(showCopy ? 1:0).offset(y:showCopy ? 0:22)
-         Text("海报墙为动态视觉引导，不代表你的真实片库。")
-           .font(.caption2).foregroundStyle(.white.opacity(0.42)).opacity(showCopy ? 1:0)
-         if isFirstRun {
-           Button { withAnimation(.spring(response:0.7,dampingFraction:0.9)){ showingOnboarding=true } } label:{
-             HStack{Text("进入影厅").fontWeight(.semibold);Spacer();Image(systemName:"arrow.right")}
-               .padding(16).background(.white,in:RoundedRectangle(cornerRadius:15)).foregroundStyle(.black)
-           }.opacity(showControls ? 1:0).offset(y:showControls ? 0:18)
-         } else {
-           HStack(spacing:8){ProgressView().tint(.white);Text("正在进入影厅").font(.caption).foregroundStyle(.white.opacity(0.62))}
-             .opacity(showControls ? 1:0)
-         }
-       }
-     }.padding(28).padding(.top,20)
-   }
-   .onAppear { playEntrance() }
- }
- private var onboardingCopy:some View {
-   VStack(alignment:.leading,spacing:18){
-     Text(String(format:"0%d",page+1)).font(.caption.monospacedDigit()).foregroundStyle(.orange)
-     Text(slides[page].0).font(.system(size:37,weight:.light,design:.serif)).id("title\(page)").transition(.move(edge:.trailing).combined(with:.opacity))
-     Text(slides[page].1).font(.body).foregroundStyle(.white.opacity(0.62)).id("body\(page)").transition(.opacity)
-     HStack { ForEach(0..<slides.count,id:\.self){i in Capsule().fill(i==page ? .white:.white.opacity(0.22)).frame(width:i==page ? 28:8,height:5)}; Spacer() }
-     Button {
-       if page==slides.count-1 { completion() } else { withAnimation(.spring(response:0.55,dampingFraction:0.88)){page += 1} }
-     } label: { HStack{Text(page==slides.count-1 ? "开始探索":"继续").fontWeight(.semibold);Spacer();Image(systemName:"arrow.right")}.padding(16).background(.orange,in:RoundedRectangle(cornerRadius:15)).foregroundStyle(.black) }
-   }
- }
- private func playEntrance(){
-   if reduceMotion {
-     entered=true; showCopy=true; showControls=true
-     if !isFirstRun { DispatchQueue.main.asyncAfter(deadline:.now()+1.2){completion()} }
-     return
-   }
-   withAnimation(.spring(response:1.05,dampingFraction:0.78)){entered=true}
-   DispatchQueue.main.asyncAfter(deadline:.now()+0.5){withAnimation(.easeOut(duration:0.8)){showCopy=true}}
-   DispatchQueue.main.asyncAfter(deadline:.now()+1.0){withAnimation(.easeOut(duration:0.65)){showControls=true}}
-   DispatchQueue.main.asyncAfter(deadline:.now()+1.15){withAnimation(.easeInOut(duration:3.2).repeatForever(autoreverses:true)){drifting=true}}
-   if !isFirstRun { DispatchQueue.main.asyncAfter(deadline:.now()+2.6){completion()} }
- }
-}
-
-struct PosterWall:View {
- let entered:Bool; let drifting:Bool; let reduceMotion:Bool; let tones:[Color]
- var body:some View {
-   GeometryReader { geo in
-     HStack(spacing:12){
-       posterColumn([0,1,2],height:geo.size.height,delay:0.02,drift:-10)
-       posterColumn([3,4,5],height:geo.size.height,delay:0.14,drift:13).offset(y:-48)
-       posterColumn([1,5,0],height:geo.size.height,delay:0.27,drift:-8).offset(y:26)
-     }
-     .rotationEffect(.degrees(-5)).scaleEffect(1.14).offset(x:-26,y:-18)
-   }.allowsHitTesting(false)
- }
- private func posterColumn(_ indices:[Int],height:CGFloat,delay:Double,drift:CGFloat)->some View {
-   VStack(spacing:12){ForEach(Array(indices.enumerated()),id:\.offset){position,index in
-     RoundedRectangle(cornerRadius:16)
-       .fill(LinearGradient(colors:[tones[index],tones[index].opacity(0.45),.black],startPoint:.topLeading,endPoint:.bottomTrailing))
-       .overlay(alignment:.bottomLeading){VStack(alignment:.leading,spacing:4){Text(["AFTERGLOW","ARCHIVE 09","NIGHT FRAME","LUMEN","PARALLAX","SILHOUETTE"][index]).font(.caption2.weight(.bold)).tracking(1);Text("NOCTRA COLLECTION").font(.system(size:7)).foregroundStyle(.white.opacity(0.55))}.padding(10)}
-       .frame(width:132,height:188)
-       .shadow(color:.black.opacity(0.4),radius:18,y:10)
-       .scaleEffect(entered ? 1:0.72)
-       .opacity(entered ? 1:0)
-       .offset(y:entered ? ((drifting && !reduceMotion) ? drift:0):90)
-       .animation(reduceMotion ? nil:.spring(response:0.9,dampingFraction:0.78).delay(delay+Double(position)*0.11),value:entered)
-   }}
- }
-}
 struct HomeView:View {
  @EnvironmentObject var store:AppStore
  var body:some View { NavigationStack { ScrollView { VStack(alignment:.leading,spacing:26) {
@@ -399,7 +281,7 @@ struct HomeView:View {
      HStack(spacing:5){Text("影片資訊來源");Text("TheMovieDB").fontWeight(.semibold)}.font(.caption2).foregroundStyle(.white.opacity(0.48)).padding(.horizontal,18).padding(.top,2)
    }
    if !store.status.isEmpty { Text(store.status).font(.caption).foregroundStyle(.orange).padding(.horizontal,18) }
- }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.topBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.white)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
+ }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.navigationBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.white)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
  @ViewBuilder func poster(_ item:MediaItem)->some View { AuthenticatedPoster(item:item).frame(maxWidth:.infinity,maxHeight:.infinity).clipped() }
  func shelf(_ title:String,items:[MediaItem])->some View { VStack(alignment:.leading,spacing:12){ HStack{Text(title).font(.title3.weight(.semibold)); Spacer(); Image(systemName:"arrow.right").font(.caption).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal,18); ScrollView(.horizontal,showsIndicators:false){HStack(spacing:12){ForEach(items){item in NavigationLink(value:item){VStack(alignment:.leading,spacing:7){poster(item).frame(width:144,height:205).clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.white); if let ticks=item.UserData?.PlaybackPositionTicks,let length=item.RunTimeTicks,length>0 {ProgressView(value:Double(ticks),total:Double(length)).tint(.orange)} }}}}.padding(.horizontal,18)} } }
 }
@@ -558,12 +440,12 @@ struct ServersView:View {
  }
 }
 struct SettingsView:View {
- @AppStorage("onboardingDone") private var onboardingDone=true
+ @State private var showingOnboarding=false
  var body:some View {NavigationStack{List{
    Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
-   Section("引导"){Button("下次冷启动重新显示多页引导"){onboardingDone=false};Text("每次冷启动都会播放海报墙入场；开启系统“减弱动态效果”时改为静态淡入。")}
+   Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
    Section("关于"){Text("NOCTRA · 原生 iOS 客户端");Text("不含 mpv / FFmpeg / 第三方依赖")}
- }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}}
+ }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){OnboardingView { showingOnboarding=false }}}
 }
 extension Color { static let noctra=Color(red:0.035,green:0.043,blue:0.055) }
