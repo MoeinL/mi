@@ -30,11 +30,13 @@ struct MediaItem: Codable, Identifiable, Hashable {
     var IndexNumber: Int?
     var ParentIndexNumber: Int?
     var SeriesId: String?
+    var ProviderIds: [String:String]?
     enum CodingKeys: String, CodingKey {
         case Id, Name, Overview, RunTimeTicks, ImageTags, UserData, ProductionYear
-        case CommunityRating, IndexNumber, ParentIndexNumber, SeriesId
+        case CommunityRating, IndexNumber, ParentIndexNumber, SeriesId, ProviderIds
         case mediaType = "Type"
     }
+    var hasTMDBMetadata: Bool { ProviderIds?.keys.contains { $0.lowercased() == "tmdb" } ?? false }
     var id: String { Id }
     struct UserData: Codable, Hashable { var PlaybackPositionTicks: Int64?; var Played: Bool? }
 }
@@ -87,7 +89,8 @@ final class AppStore: ObservableObject {
         return response.Items ?? []
     }
     func libraryItems(_ id:String,start:Int) async throws -> [MediaItem] {
-        let response:ItemsResponse=try await get("Users/\(active?.userID ?? "")/Items",query:["ParentId":id,"Recursive":"true","Fields":"Overview,PrimaryImageAspectRatio,UserData,MediaSources","StartIndex":String(start),"Limit":"40","SortBy":"SortName","SortOrder":"Ascending"])
+        let fields="Overview,PrimaryImageAspectRatio,ImageTags,UserData,MediaSources,ProductionYear,CommunityRating,RunTimeTicks,ProviderIds"
+        let response:ItemsResponse=try await get("Users/\(active?.userID ?? "")/Items",query:["ParentId":id,"Recursive":"true","Fields":fields,"StartIndex":String(start),"Limit":"40","SortBy":"DateCreated,SortName","SortOrder":"Descending"])
         return response.Items ?? []
     }
     func seasons(_ seriesID:String) async throws -> [MediaItem] {
@@ -106,13 +109,33 @@ final class AppStore: ObservableObject {
         persist()
     }
     func loadHome() async {
-        guard let s=active, !token.isEmpty else { items=[];resume=[];return }
+        guard let s=active, !token.isEmpty else { items=[];resume=[];status="";return }
+        status="正在加载你的媒体库…"
+        let fields="Overview,ImageTags,UserData,ProductionYear,CommunityRating,RunTimeTicks,ProviderIds"
+        var latestItems:[MediaItem]=[]
+        var loadError=""
         do {
-            async let latest: ItemsResponse = get("Users/\(s.userID)/Items", query:["SortBy":"DateCreated","SortOrder":"Descending","Limit":"24","Recursive":"true","IncludeItemTypes":"Movie,Series"])
-            async let resumeData: ItemsResponse = get("Users/\(s.userID)/Items/Resume",query:["Limit":"20","MediaTypes":"Video"])
-            let (a,b)=try await (latest,resumeData)
-            await MainActor.run { items=a.Items ?? []; resume=b.Items ?? []; status="" }
-        } catch { await MainActor.run { status=error.localizedDescription } }
+            let response:ItemsResponse=try await get("Users/\(s.userID)/Items",query:["SortBy":"DateCreated,SortName","SortOrder":"Descending","Limit":"24","Recursive":"true","IncludeItemTypes":"Movie,Series","Fields":fields])
+            latestItems=response.Items ?? []
+        } catch { loadError=error.localizedDescription }
+        var resumeItems:[MediaItem]=[]
+        do {
+            let response:ItemsResponse=try await get("Users/\(s.userID)/Items/Resume",query:["Limit":"20","MediaTypes":"Video","Fields":fields])
+            resumeItems=response.Items ?? []
+        } catch { if loadError.isEmpty { loadError=error.localizedDescription } }
+        if latestItems.isEmpty {
+            do {
+                let views=try await libraries()
+                for library in views.prefix(8) {
+                    latestItems += (try? await libraryItems(library.Id,start:0)) ?? []
+                    if latestItems.count >= 24 { break }
+                }
+            } catch { if loadError.isEmpty { loadError=error.localizedDescription } }
+        }
+        var seen=Set<String>()
+        items=Array(latestItems.filter{seen.insert($0.Id).inserted}.prefix(24))
+        resume=resumeItems
+        status=(items.isEmpty && resume.isEmpty) ? (loadError.isEmpty ? "Emby 已连接，但媒体库暂时没有可展示的影片。" : loadError) : ""
     }
     func children(_ item: MediaItem) async -> [MediaItem] {
         guard let s=active else { return [] }
@@ -363,12 +386,20 @@ struct HomeView:View {
  var body:some View { NavigationStack { ScrollView { VStack(alignment:.leading,spacing:26) {
    if let hero=store.items.first { ZStack(alignment:.bottomLeading) { poster(hero).frame(height:440).clipped().overlay(LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)); VStack(alignment:.leading,spacing:10){Text("NOCTRA  /  FEATURED").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.orange); Text(hero.Name).font(.system(size:34,weight:.light,design:.serif)); Text(hero.Overview ?? "你的私人影像收藏").lineLimit(2).font(.subheadline).foregroundStyle(.white.opacity(0.7)); NavigationLink(value:hero){Label("查看作品",systemImage:"arrow.right").font(.subheadline.weight(.semibold)).padding(.top,8)} }.padding(22) }.clipShape(RoundedRectangle(cornerRadius:22)).padding(.horizontal,16) }
    if store.active == nil || (store.items.isEmpty && store.resume.isEmpty) {
-     VStack(alignment:.leading,spacing:12){Text(store.active == nil ? "欢迎来到 NOCTRA":"影厅已连接").font(.title2.weight(.light));Text(store.active == nil ? "连接你自己的 Emby 服务器后，这里会出现真实媒体。现在也可以先探索应用。":"当前媒体库还没有可展示的影片。资源来自你的服务器，不会用示例影片填充。追更或导入资源可在服务器页面管理。") .font(.subheadline).foregroundStyle(.white.opacity(0.62));NavigationLink(destination:ServersView()){Label(store.active == nil ? "前往服务器页面":"管理服务器与资源库",systemImage:"server.rack").padding(.vertical,8).foregroundStyle(.orange)} }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:18)).padding(.horizontal,18)
+     VStack(alignment:.leading,spacing:12){
+       Text(store.active == nil ? "欢迎来到 NOCTRA":"影厅已连接").font(.title2.weight(.light))
+       if store.active != nil && store.status == "正在加载你的媒体库…" { ProgressView("正在读取资源库与影片…").tint(.orange) }
+       Text(store.active == nil ? "连接你自己的 Emby 服务器后，这里会出现真实媒体。现在也可以先探索应用。" : (store.status.isEmpty ? "正在从你的 Emby 资源库读取影片。" : store.status)).font(.subheadline).foregroundStyle(.white.opacity(0.62))
+       NavigationLink(destination:ServersView()){Label(store.active == nil ? "前往服务器页面":"管理服务器与资源库",systemImage:"server.rack").padding(.vertical,8).foregroundStyle(.orange)}
+     }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:18)).padding(.horizontal,18)
    }
    shelf("继续观看",items:store.resume)
    shelf("最近加入",items:store.items)
+   if store.items.contains(where:{$0.hasTMDBMetadata}) || store.resume.contains(where:{$0.hasTMDBMetadata}) {
+     HStack(spacing:5){Text("影片資訊來源");Text("TheMovieDB").fontWeight(.semibold)}.font(.caption2).foregroundStyle(.white.opacity(0.48)).padding(.horizontal,18).padding(.top,2)
+   }
    if !store.status.isEmpty { Text(store.status).font(.caption).foregroundStyle(.orange).padding(.horizontal,18) }
- }.padding(.top,8) }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.topBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.white)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task{await store.loadHome()} } }
+ }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.topBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.white)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
  @ViewBuilder func poster(_ item:MediaItem)->some View { AuthenticatedPoster(item:item).frame(maxWidth:.infinity,maxHeight:.infinity).clipped() }
  func shelf(_ title:String,items:[MediaItem])->some View { VStack(alignment:.leading,spacing:12){ HStack{Text(title).font(.title3.weight(.semibold)); Spacer(); Image(systemName:"arrow.right").font(.caption).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal,18); ScrollView(.horizontal,showsIndicators:false){HStack(spacing:12){ForEach(items){item in NavigationLink(value:item){VStack(alignment:.leading,spacing:7){poster(item).frame(width:144,height:205).clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.white); if let ticks=item.UserData?.PlaybackPositionTicks,let length=item.RunTimeTicks,length>0 {ProgressView(value:Double(ticks),total:Double(length)).tint(.orange)} }}}}.padding(.horizontal,18)} } }
 }

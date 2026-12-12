@@ -27,6 +27,10 @@ checks={
  'all production files have build references': all(x in project for x in ['NOCTRA.swift in Sources','PlaybackSupport.swift in Sources','NativeViews.swift in Sources']),
  'XCTest target and test source are in project': 'product-type.bundle.unit-test' in project and 'PlaybackNegotiationTests.swift' in project and 'XCTest.framework' in project,
  'poster images use authenticated native loader': 'AsyncImage' not in swift and 'struct AuthenticatedPoster' in swift and 'X-Emby-Authorization' in swift,
+ 'Emby library fallback populates the home shelf': 'if latestItems.isEmpty' in swift and 'let views=try await libraries()' in swift and 'libraryItems(library.Id,start:0)' in swift,
+ 'home can refresh and reload when server changes': '.refreshable { await store.loadHome() }' in swift and '.task(id:store.active?.id)' in swift,
+ 'TMDB credit is based on actual Emby provider IDs': 'var ProviderIds: [String:String]?' in swift and 'var hasTMDBMetadata: Bool' in swift and '影片資訊來源' in swift and 'TheMovieDB' in swift,
+ 'home requests TMDB provider identifiers': 'ProviderIds' in swift and 'Fields":fields' in swift,
  'no GPL media payloads': not any(root.rglob('*.so')) and not any(root.rglob('*.dylib')),
 }
 failed=[name for name,ok in checks.items() if not ok]
