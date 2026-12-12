@@ -79,7 +79,7 @@ struct DiscoverDashboardView: View {
     private var hero: some View {
         let items = catalog.trending
         let item = items.isEmpty ? nil : items[heroIndex % items.count]
-        ZStack(alignment: .bottomLeading) {
+        return ZStack(alignment: .bottomLeading) {
             GeometryReader { geo in
                 Group {
                     if let path = item?.backdropPath, let url = catalog.imageURL(path, size: "w1280") {
@@ -179,7 +179,7 @@ struct DiscoverDashboardView: View {
             }
             let titles = sceneCategory == "韩剧" ? catalog.korean : sceneCategory == "日剧" ? catalog.japanese : sceneCategory == "短剧" ? catalog.shortForm : catalog.series
             if titles.isEmpty { emptyHint(sceneCategory == "短剧" ? (catalog.didLoad ? "TMDB 短时长筛选无结果（单集时长 ≤20 分钟）" : "正在查询单集不超过20分钟的影集…") : (catalog.didLoad ? "此分类暂时没有结果" : "正在加载 TMDB 影集…")) }
-            else ScrollView(.horizontal, showsIndicators: false) {
+            else { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) { ForEach(Array(titles.prefix(8).enumerated()), id: \.element.id) { i, item in
                     NavigationLink { DTMDBMetadataDetail(item: item) } label: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -192,6 +192,7 @@ struct DiscoverDashboardView: View {
                     }.frame(width: 270)
                     }.buttonStyle(.plain)
                 } }
+            }
             }
         }.padding(.horizontal, 20)
     }
