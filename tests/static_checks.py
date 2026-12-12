@@ -9,6 +9,7 @@ checks={
  'native SwiftUI entry': '@main' in swift and 'import SwiftUI' in swift,
  'AVFoundation and AVKit player': 'import AVKit' in swift and 'AVPlayerViewController' in swift,
  'PlaybackSupport imports AVKit for controller': 'import AVKit' in (root/'NOCTRA/PlaybackSupport.swift').read_text(),
+ 'Emby media type maps without Swift keyword collision': 'var mediaType: String?' in swift and 'case mediaType = "Type"' in swift and 'var Type:' not in swift,
  'Keychain token storage': 'kSecClassGenericPassword' in swift and 'NOCTRA.Emby.Token' in swift,
  'no password in persisted server model': 'struct ServerProfile: Codable' in swift and 'var password' not in swift.split('struct ServerProfile: Codable',1)[1].split('}',1)[0],
  'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover' not in swift,

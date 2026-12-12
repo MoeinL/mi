@@ -20,7 +20,7 @@ struct ServerProfile: Codable, Identifiable, Equatable {
 struct MediaItem: Codable, Identifiable, Hashable {
     var Id: String
     var Name: String
-    var Type: String?
+    var mediaType: String?
     var Overview: String?
     var RunTimeTicks: Int64?
     var ImageTags: [String:String]?
@@ -30,6 +30,11 @@ struct MediaItem: Codable, Identifiable, Hashable {
     var IndexNumber: Int?
     var ParentIndexNumber: Int?
     var SeriesId: String?
+    enum CodingKeys: String, CodingKey {
+        case Id, Name, Overview, RunTimeTicks, ImageTags, UserData, ProductionYear
+        case CommunityRating, IndexNumber, ParentIndexNumber, SeriesId
+        case mediaType = "Type"
+    }
     var id: String { Id }
     struct UserData: Codable, Hashable { var PlaybackPositionTicks: Int64?; var Played: Bool? }
 }
@@ -382,12 +387,12 @@ struct DetailView:View {
          AuthenticatedPoster(item:item).frame(height:420).clipped()
          LinearGradient(colors:[.clear,.black],startPoint:.center,endPoint:.bottom)
          VStack(alignment:.leading,spacing:8){
-           Text(item.Type?.uppercased() ?? "FEATURE").font(.caption).tracking(2).foregroundStyle(.orange)
+           Text(item.mediaType?.uppercased() ?? "FEATURE").font(.caption).tracking(2).foregroundStyle(.orange)
            Text(item.Name).font(.largeTitle.weight(.light))
            Text([item.ProductionYear.map{String($0)},item.CommunityRating.map{String(format:"★ %.1f",$0)}].compactMap{$0}.joined(separator:"   ")).font(.subheadline).foregroundStyle(.white.opacity(0.7))
          }.padding(20)
        }.frame(height:420).clipped().clipShape(RoundedRectangle(cornerRadius:18))
-       if item.Type != "Series" && item.Type != "Season" {
+       if item.mediaType != "Series" && item.mediaType != "Season" {
          NavigationLink(destination:PlaybackView(item:item)){
            Label((item.UserData?.PlaybackPositionTicks ?? 0)>0 ? "继续观看 · 断点续播":"立即播放",systemImage:"play.fill")
              .frame(maxWidth:.infinity).padding(15).background(.orange,in:RoundedRectangle(cornerRadius:13)).foregroundStyle(.black).fontWeight(.bold)
@@ -414,10 +419,10 @@ struct DetailView:View {
    }.background(Color.noctra).navigationBarTitleDisplayMode(.inline).task {await load()}
  }
  private func load() async {
-   guard item.Type=="Series" || item.Type=="Season" else {return}
+   guard item.mediaType=="Series" || item.mediaType=="Season" else {return}
    loading=true
    do {
-     if item.Type=="Series" {
+     if item.mediaType=="Series" {
        seasons=try await store.seasons(item.Id)
        if let first=seasons.first {selectedSeason=first.Id;await loadEpisodes(first.Id)}
      } else {episodes=try await store.episodes(seriesID:item.SeriesId ?? "",seasonID:item.Id)}
