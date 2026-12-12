@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import AVFoundation
+import AVKit
 import VideoToolbox
 
 /// Conservative Apple playback profile. No MKV/WebM/DTS claim, no fake HDR capability.
