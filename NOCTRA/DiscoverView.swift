@@ -69,19 +69,19 @@ struct DiscoverDashboardView: View {
     private var hero: some View {
         let items = catalog.trending
         let item = items.isEmpty ? nil : items[heroIndex % items.count]
-        return GeometryReader { screen in
-        let heroHeight = min(680, max(540, screen.size.height * 0.70))
-        ZStack(alignment: .bottom) {
-            GeometryReader { geo in
-                Group {
+        let heroHeight: CGFloat = 540
+        return ZStack(alignment: .bottom) {
+            Color.clear
+                .frame(height: heroHeight)
+                .overlay {
                     if let path = item?.backdropPath, let url = catalog.imageURL(path, size: "w1280") {
                         AsyncImage(url: url) { phase in
                             if let image = phase.image { image.resizable().scaledToFill() }
                             else { heroFallback }
                         }
                     } else { heroFallback }
-                }.frame(width: geo.size.width, height: geo.size.height).clipped()
-            }
+                }
+                .clipped()
             LinearGradient(colors: [.clear, .black.opacity(0.23), .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .center, spacing: 10) {
                 Text(item?.title ?? "探索你的下一部\n心頭好")
@@ -135,7 +135,6 @@ struct DiscoverDashboardView: View {
                 })
                 .contentShape(Rectangle()).onTapGesture { if !items.isEmpty { heroIndex = (heroIndex + 1) % min(6, items.count) } }
         .frame(height: heroHeight).accessibilityElement(children: .combine).accessibilityHint("左右滑動或點按切換焦點推薦")
-        }
     }
     private var heroFallback: some View { ZStack { Color(white: 0.13); Image(systemName: "sparkles.tv").font(.system(size: 38)).foregroundStyle(.white.opacity(0.36)) } }
 
@@ -459,33 +458,35 @@ private struct DTMDBMetadataDetail: View {
     @State private var isLoadingLogo = false
     private var mediaLabel: String { item.mediaType == "tv" ? "影集" : "电影" }
     var body: some View {
-        GeometryReader { screen in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ZStack(alignment: .bottomLeading) {
-                    Group {
-                        if let path = item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
-                            AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } else { Color(white: 0.14) } }
-                        } else { Color(white: 0.14) }
-                    }.frame(width: screen.size.width, height: 250).clipped()
-                    .offset(x: -16)
+                    Color.clear
+                        .frame(height: 250)
+                        .overlay {
+                            if let path = item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
+                                AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } else { Color(white: 0.14) } }
+                            } else { Color(white: 0.14) }
+                        }
+                        .clipped()
                     LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .center, endPoint: .bottom)
                     if let logoURL {
                         AsyncImage(url: logoURL) { phase in if let image = phase.image { image.resizable().scaledToFit() } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white) } }.frame(maxWidth: 260, maxHeight: 85).padding(18)
                     } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white).padding(18) }
                 }
-                HStack(spacing: 8) {
-                    Text(mediaLabel); Text("·"); Text(item.year == "—" ? "日期未公布" : item.year)
-                    if item.voteAverage > 0 { Text("·"); Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill").foregroundStyle(.orange) }
-                }.font(.subheadline).foregroundStyle(.secondary)
-                Text("TMDB 資料，不代表可播放").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                Text(item.overview.isEmpty ? "TMDB 尚未提供简介。" : item.overview).font(.body).foregroundStyle(.primary)
-                Text("播放需另行匹配已连接 Emby 媒体库中的影片或影集；此页面仅展示 TMDB 元数据，不提供网络片源。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        Text(mediaLabel); Text("·"); Text(item.year == "—" ? "日期未公布" : item.year)
+                        if item.voteAverage > 0 { Text("·"); Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill").foregroundStyle(.orange) }
+                    }.font(.subheadline).foregroundStyle(.secondary)
+                    Text("TMDB 資料，不代表可播放").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(item.overview.isEmpty ? "TMDB 尚未提供简介。" : item.overview).font(.body).foregroundStyle(.primary)
+                    Text("播放需另行匹配已连接 Emby 媒体库中的影片或影集；此页面仅展示 TMDB 元数据，不提供网络片源。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
+            }
         }
-        .frame(maxWidth: screen.size.width).background(Color.white)
-        }.frame(maxWidth: .infinity).background(Color.white)
+        .frame(maxWidth: .infinity).background(Color.white)
         .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task { await loadLogo() }
