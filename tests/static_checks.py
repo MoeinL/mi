@@ -1,1 +1,35 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJPZmZsaW5lIHN0YXRpYyBjb250cmFjdCBjaGVja3MgZm9yIE5PQ1RSQSBpT1M7IG5vIG5ldHdvcmsgb3IgZGVwZW5kZW5jaWVzLiIiIgpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKaW1wb3J0IHBsaXN0bGliLCByZSwgc3lzCnJvb3Q9UGF0aChfX2ZpbGVfXykucmVzb2x2ZSgpLnBhcmVudHNbMV0Kc3dpZnQ9J1xuJy5qb2luKHAucmVhZF90ZXh0KCkgZm9yIHAgaW4gKHJvb3QvJ05PQ1RSQScpLmdsb2IoJyouc3dpZnQnKSkKcHJvamVjdD0ocm9vdC8nTk9DVFJBLnhjb2RlcHJvai9wcm9qZWN0LnBieHByb2onKS5yZWFkX3RleHQoKQpjaGVja3M9ewogJ25hdGl2ZSBTd2lmdFVJIGVudHJ5JzogJ0BtYWluJyBpbiBzd2lmdCBhbmQgJ2ltcG9ydCBTd2lmdFVJJyBpbiBzd2lmdCwKICdBVkZvdW5kYXRpb24gYW5kIEFWS2l0IHBsYXllcic6ICdpbXBvcnQgQVZLaXQnIGluIHN3aWZ0IGFuZCAnQVZQbGF5ZXJWaWV3Q29udHJvbGxlcicgaW4gc3dpZnQsCiAnS2V5Y2hhaW4gdG9rZW4gc3RvcmFnZSc6ICdrU2VjQ2xhc3NHZW5lcmljUGFzc3dvcmQnIGluIHN3aWZ0IGFuZCAnTk9DVFJBLkVtYnkuVG9rZW4nIGluIHN3aWZ0LAogJ25vIHBhc3N3b3JkIGluIHBlcnNpc3RlZCBzZXJ2ZXIgbW9kZWwnOiAnc3RydWN0IFNlcnZlclByb2ZpbGU6IENvZGFibGUnIGluIHN3aWZ0IGFuZCAndmFyIHBhc3N3b3JkJyBub3QgaW4gc3dpZnQuc3BsaXQoJ3N0cnVjdCBTZXJ2ZXJQcm9maWxlOiBDb2RhYmxlJywxKVsxXS5zcGxpdCgnfScsMSlbMF0sCiAnbm8gYXV0b21hdGljIGNvbm5lY3QgbW9kYWwnOiAnLnNoZWV0KCcgbm90IGluIHN3aWZ0IGFuZCAnLmFsZXJ0KCcgbm90IGluIHN3aWZ0IGFuZCAnZnVsbFNjcmVlbkNvdmVyJyBub3QgaW4gc3dpZnQsCiAnaW5kZXBlbmRlbnQgc2VydmVyIHBhZ2UnOiAnc3RydWN0IFNlcnZlcnNWaWV3JyBpbiBzd2lmdCBhbmQgJ1RhYlZpZXcnIGluIHN3aWZ0LAogJ2xhdW5jaCBhbHdheXMgYW5pbWF0ZXMnOiAnc2hvd0xhdW5jaD10cnVlJyBpbiBzd2lmdCBhbmQgJ3BsYXlFbnRyYW5jZSgpJyBpbiBzd2lmdCBhbmQgJ1Bvc3RlcldhbGwnIGluIHN3aWZ0LAogJ3JlZHVjZSBtb3Rpb24gcmVzcGVjdGVkJzogJ2FjY2Vzc2liaWxpdHlSZWR1Y2VNb3Rpb24nIGluIHN3aWZ0LAogJ0VtYnkgUGxheWJhY2tJbmZvJzogJ0l0ZW1zL1xcKGl0ZW0uSWQpL1BsYXliYWNrSW5mbycgaW4gc3dpZnQsCiAncmVzdW1lIHNoZWxmIGFuZCBwcm9ncmVzcyc6ICdJdGVtcy9SZXN1bWUnIGluIHN3aWZ0IGFuZCAnZW5kcG9pbnRTdWZmaXg9IlByb2dyZXNzIicgaW4gc3dpZnQgYW5kICdlbmRwb2ludFN1ZmZpeD0iU3RhcnQiJyBpbiBzd2lmdCwKICdBVFMgZG9lcyBub3QgZW5hYmxlIGFyYml0cmFyeSBIVFRQJzogJ05TQWxsb3dzQXJiaXRyYXJ5TG9hZHMnIGluIChyb290LydOT0NUUkEvSW5mby5wbGlzdCcpLnJlYWRfdGV4dCgpIGFuZCAnPGZhbHNlLz4nIGluIChyb290LydOT0NUUkEvSW5mby5wbGlzdCcpLnJlYWRfdGV4dCgpIGFuZCAnTlNBbGxvd3NMb2NhbE5ldHdvcmtpbmcnIGluIChyb290LydOT0NUUkEvSW5mby5wbGlzdCcpLnJlYWRfdGV4dCgpLAogJ2JhY2tncm91bmQgYXVkaW8gY2FwYWJpbGl0eSBmb3IgUGlQIHBsYXliYWNrJzogJzxrZXk+VUlCYWNrZ3JvdW5kTW9kZXM8L2tleT4nIGluIChyb290LydOT0NUUkEvSW5mby5wbGlzdCcpLnJlYWRfdGV4dCgpIGFuZCAnPHN0cmluZz5hdWRpbzwvc3RyaW5nPicgaW4gKHJvb3QvJ05PQ1RSQS9JbmZvLnBsaXN0JykucmVhZF90ZXh0KCksCiAnQVZQbGF5ZXIgZmFpbHVyZSB0cmlnZ2VycyBvbmUgdHJhbnNjb2RlIHJldHJ5JzogJ2ZhaWxlZFRvUGxheVRvRW5kVGltZU5vdGlmaWNhdGlvbicgaW4gc3dpZnQgYW5kICdyZXRyeVRyYW5zY29kZShyZWFzb246JyBpbiBzd2lmdCBhbmQgJ2RpZFJldHJ5VHJhbnNjb2RlJyBpbiBzd2lmdCwKICdIRFIvTUtWIGxpbWl0cyBleHBsYWluZWQnOiAnTUtWJyBpbiBzd2lmdCBhbmQgJ0RvbGJ5IFZpc2lvbicgaW4gc3dpZnQsCiAnYWxsIHByb2R1Y3Rpb24gZmlsZXMgaGF2ZSBidWlsZCByZWZlcmVuY2VzJzogYWxsKHggaW4gcHJvamVjdCBmb3IgeCBpbiBbJ05PQ1RSQS5zd2lmdCBpbiBTb3VyY2VzJywnUGxheWJhY2tTdXBwb3J0LnN3aWZ0IGluIFNvdXJjZXMnLCdOYXRpdmVWaWV3cy5zd2lmdCBpbiBTb3VyY2VzJ10pLAogJ1hDVGVzdCB0YXJnZXQgYW5kIHRlc3Qgc291cmNlIGFyZSBpbiBwcm9qZWN0JzogJ3Byb2R1Y3QtdHlwZS5idW5kbGUudW5pdC10ZXN0JyBpbiBwcm9qZWN0IGFuZCAnUGxheWJhY2tOZWdvdGlhdGlvblRlc3RzLnN3aWZ0JyBpbiBwcm9qZWN0IGFuZCAnWENUZXN0LmZyYW1ld29yaycgaW4gcHJvamVjdCwKICdwb3N0ZXIgaW1hZ2VzIHVzZSBhdXRoZW50aWNhdGVkIG5hdGl2ZSBsb2FkZXInOiAnQXN5bmNJbWFnZScgbm90IGluIHN3aWZ0IGFuZCAnc3RydWN0IEF1dGhlbnRpY2F0ZWRQb3N0ZXInIGluIHN3aWZ0IGFuZCAnWC1FbWJ5LUF1dGhvcml6YXRpb24nIGluIHN3aWZ0LAogJ25vIEdQTCBtZWRpYSBwYXlsb2Fkcyc6IG5vdCBhbnkocm9vdC5yZ2xvYignKi5zbycpKSBhbmQgbm90IGFueShyb290LnJnbG9iKCcqLmR5bGliJykpLAp9CmZhaWxlZD1bbmFtZSBmb3IgbmFtZSxvayBpbiBjaGVja3MuaXRlbXMoKSBpZiBub3Qgb2tdCmZvciBuYW1lLG9rIGluIGNoZWNrcy5pdGVtcygpOiBwcmludCgoJ1BBU1MnIGlmIG9rIGVsc2UgJ0ZBSUwnKSsnICcrbmFtZSkKIyBwcm9qZWN0IGZpbGUgYnJhY2VzIHNhbml0eSwgcmVzcGVjdGluZyBjb21tZW50cyBhbmQgc3RyaW5nIHF1b3RlcyBhcHByb3hpbWF0ZWx5CnN0cmlwcGVkPXJlLnN1YihyJy9cXCouKj9cXCovfC8vW15cXG5dKicsJycscHJvamVjdCxmbGFncz1yZS5TKQppZiBzdHJpcHBlZC5jb3VudCgneycpICE9IHN0cmlwcGVkLmNvdW50KCd9Jyk6CiBwcmludCgnRkFJTCBwcm9qZWN0IGJyYWNlIGJhbGFuY2UnKTtmYWlsZWQuYXBwZW5kKCdwcm9qZWN0IGJyYWNlIGJhbGFuY2UnKQplbHNlOiBwcmludCgnUEFTUyBwcm9qZWN0IGJyYWNlIGJhbGFuY2UnKQppZiBmYWlsZWQ6IHN5cy5leGl0KDEpCg==
+#!/usr/bin/env python3
+"""Offline static contract checks for NOCTRA iOS; no network or dependencies."""
+from pathlib import Path
+import plistlib, re, sys
+root=Path(__file__).resolve().parents[1]
+swift='\n'.join(p.read_text() for p in (root/'NOCTRA').glob('*.swift'))
+project=(root/'NOCTRA.xcodeproj/project.pbxproj').read_text()
+checks={
+ 'native SwiftUI entry': '@main' in swift and 'import SwiftUI' in swift,
+ 'AVFoundation and AVKit player': 'import AVKit' in swift and 'AVPlayerViewController' in swift,
+ 'Keychain token storage': 'kSecClassGenericPassword' in swift and 'NOCTRA.Emby.Token' in swift,
+ 'no password in persisted server model': 'struct ServerProfile: Codable' in swift and 'var password' not in swift.split('struct ServerProfile: Codable',1)[1].split('}',1)[0],
+ 'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover' not in swift,
+ 'independent server page': 'struct ServersView' in swift and 'TabView' in swift,
+ 'launch always animates': 'showLaunch=true' in swift and 'playEntrance()' in swift and 'PosterWall' in swift,
+ 'reduce motion respected': 'accessibilityReduceMotion' in swift,
+ 'Emby PlaybackInfo': 'Items/\\(item.Id)/PlaybackInfo' in swift,
+ 'resume shelf and progress': 'Items/Resume' in swift and 'endpointSuffix="Progress"' in swift and 'endpointSuffix="Start"' in swift,
+ 'ATS does not enable arbitrary HTTP': 'NSAllowsArbitraryLoads' in (root/'NOCTRA/Info.plist').read_text() and '<false/>' in (root/'NOCTRA/Info.plist').read_text() and 'NSAllowsLocalNetworking' in (root/'NOCTRA/Info.plist').read_text(),
+ 'background audio capability for PiP playback': '<key>UIBackgroundModes</key>' in (root/'NOCTRA/Info.plist').read_text() and '<string>audio</string>' in (root/'NOCTRA/Info.plist').read_text(),
+ 'AVPlayer failure triggers one transcode retry': 'failedToPlayToEndTimeNotification' in swift and 'retryTranscode(reason:' in swift and 'didRetryTranscode' in swift,
+ 'HDR/MKV limits explained': 'MKV' in swift and 'Dolby Vision' in swift,
+ 'all production files have build references': all(x in project for x in ['NOCTRA.swift in Sources','PlaybackSupport.swift in Sources','NativeViews.swift in Sources']),
+ 'XCTest target and test source are in project': 'product-type.bundle.unit-test' in project and 'PlaybackNegotiationTests.swift' in project and 'XCTest.framework' in project,
+ 'poster images use authenticated native loader': 'AsyncImage' not in swift and 'struct AuthenticatedPoster' in swift and 'X-Emby-Authorization' in swift,
+ 'no GPL media payloads': not any(root.rglob('*.so')) and not any(root.rglob('*.dylib')),
+}
+failed=[name for name,ok in checks.items() if not ok]
+for name,ok in checks.items(): print(('PASS' if ok else 'FAIL')+' '+name)
+# project file braces sanity, respecting comments and string quotes approximately
+stripped=re.sub(r'/\\*.*?\\*/|//[^\\n]*','',project,flags=re.S)
+if stripped.count('{') != stripped.count('}'):
+ print('FAIL project brace balance');failed.append('project brace balance')
+else: print('PASS project brace balance')
+if failed: sys.exit(1)

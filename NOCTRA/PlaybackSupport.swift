@@ -1,1 +1,77 @@
-aW1wb3J0IEZvdW5kYXRpb24KaW1wb3J0IFN3aWZ0VUkKaW1wb3J0IFVJS2l0CmltcG9ydCBBVkZvdW5kYXRpb24KaW1wb3J0IFZpZGVvVG9vbGJveAoKLy8vIENvbnNlcnZhdGl2ZSBBcHBsZSBwbGF5YmFjayBwcm9maWxlLiBObyBNS1YvV2ViTS9EVFMgY2xhaW0sIG5vIGZha2UgSERSIGNhcGFiaWxpdHkuCmVudW0gRGV2aWNlQ2FwYWJpbGl0aWVzIHsKICAgIHN0YXRpYyBmdW5jIG5hdGl2ZUNvbnRhaW5lcihfIHZhbHVlOlN0cmluZz8pLT5Cb29sIHsKICAgICAgICBbIm1wNCIsIm00diIsIm1vdiIsIm1wZWd0cyIsInRzIiwibTN1OCJdLmNvbnRhaW5zKHZhbHVlPy5sb3dlcmNhc2VkKCkgPz8gIiIpCiAgICB9CiAgICBzdGF0aWMgZnVuYyBwbGF5YmFja1JlcXVlc3QodXNlcklEOlN0cmluZyx0aWNrczpJbnQ2NCxmb3JjZVRyYW5zY29kZTpCb29sKS0+W1N0cmluZzpBbnldIHsKICAgICAgICBsZXQgY29kZWNzPVZUSXNIYXJkd2FyZURlY29kZVN1cHBvcnRlZChrQ01WaWRlb0NvZGVjVHlwZV9IRVZDKSA/ICJoMjY0LGhldmMiOiJoMjY0IgogICAgICAgIGxldCBwcm9maWxlOltTdHJpbmc6QW55XT1bCiAgICAgICAgICAgICJOYW1lIjoiTk9DVFJBIEFWRm91bmRhdGlvbiIsCiAgICAgICAgICAgICJNYXhTdHJlYW1pbmdCaXRyYXRlIjoyXzE0N180ODNfNjQ3LAogICAgICAgICAgICAiTWF4U3RhdGljQml0cmF0ZSI6Ml8xNDdfNDgzXzY0NywKICAgICAgICAgICAgIkRpcmVjdFBsYXlQcm9maWxlcyI6W1siQ29udGFpbmVyIjoibXA0LG00dixtb3YiLCJUeXBlIjoiVmlkZW8iLCJWaWRlb0NvZGVjIjpjb2RlY3MsIkF1ZGlvQ29kZWMiOiJhYWMsYWMzLGVhYzMsbXAzLGFsYWMiXV0sCiAgICAgICAgICAgICJUcmFuc2NvZGluZ1Byb2ZpbGVzIjpbWwogICAgICAgICAgICAgICAgIkNvbnRhaW5lciI6InRzIiwiVHlwZSI6IlZpZGVvIiwiVmlkZW9Db2RlYyI6ImgyNjQiLCJBdWRpb0NvZGVjIjoiYWFjIiwKICAgICAgICAgICAgICAgICJQcm90b2NvbCI6ImhscyIsIkNvbnRleHQiOiJTdHJlYW1pbmciLCJNYXhBdWRpb0NoYW5uZWxzIjoiMiIsCiAgICAgICAgICAgICAgICAiTWluU2VnbWVudHMiOjIsIlNlZ21lbnRMZW5ndGgiOjYsIkJyZWFrT25Ob25LZXlGcmFtZXMiOmZhbHNlCiAgICAgICAgICAgIF1dLAogICAgICAgICAgICAvLyBTdWJ0aXRsZSBzZWxlY3Rpb24gaXMgQVZLaXQncyBuYXRpdmUgSExTIG1lZGlhIHNlbGVjdGlvbi4gTm8gdW5zdXBwb3J0ZWQgc2lkZWNhciBwcm9taXNlcy4KICAgICAgICAgICAgIlN1YnRpdGxlUHJvZmlsZXMiOltbIkZvcm1hdCI6InZ0dCIsIk1ldGhvZCI6IkhscyJdLFsiRm9ybWF0IjoicGdzc3ViIiwiTWV0aG9kIjoiRW5jb2RlIl0sWyJGb3JtYXQiOiJkdmRzdWIiLCJNZXRob2QiOiJFbmNvZGUiXSxbIkZvcm1hdCI6ImFzcyIsIk1ldGhvZCI6IkVuY29kZSJdXSwKICAgICAgICAgICAgIkNvZGVjUHJvZmlsZXMiOltbIlR5cGUiOiJWaWRlbyIsIkNvZGVjIjoiaDI2NCIsIkNvbmRpdGlvbnMiOlsKICAgICAgICAgICAgICAgIFsiQ29uZGl0aW9uIjoiTGVzc1RoYW5FcXVhbCIsIlByb3BlcnR5IjoiVmlkZW9CaXREZXB0aCIsIlZhbHVlIjoiOCIsIklzUmVxdWlyZWQiOnRydWVdCiAgICAgICAgICAgIF1dXQogICAgICAgIF0KICAgICAgICByZXR1cm4gWyJVc2VySWQiOnVzZXJJRCwiU3RhcnRUaW1lVGlja3MiOm1heCgwLHRpY2tzKSwiTWF4U3RyZWFtaW5nQml0cmF0ZSI6Ml8xNDdfNDgzXzY0NywKICAgICAgICAgICAgICAgICJFbmFibGVEaXJlY3RQbGF5IjohZm9yY2VUcmFuc2NvZGUsIkVuYWJsZURpcmVjdFN0cmVhbSI6IWZvcmNlVHJhbnNjb2RlLAogICAgICAgICAgICAgICAgIkVuYWJsZVRyYW5zY29kaW5nIjp0cnVlLCJBbGxvd1ZpZGVvU3RyZWFtQ29weSI6IWZvcmNlVHJhbnNjb2RlLCJBbGxvd0F1ZGlvU3RyZWFtQ29weSI6IWZvcmNlVHJhbnNjb2RlLAogICAgICAgICAgICAgICAgIkRldmljZVByb2ZpbGUiOnByb2ZpbGVdCiAgICB9Cn0KCnN0cnVjdCBTdHJlYW1TZWxlY3Rpb24gewogICAgbGV0IG9yaWdpbmFsOkJvb2wKICAgIGxldCBwYXRoOlN0cmluZz8KICAgIGxldCBwbGF5TWV0aG9kOlN0cmluZwogICAgbGV0IG1vZGU6U3RyaW5nCiAgICBzdGF0aWMgZnVuYyBzZWxlY3Qoc291cmNlOlBsYXliYWNrUmVzcG9uc2UuU291cmNlLGZvcmNlVHJhbnNjb2RlOkJvb2wpdGhyb3dzLT5TdHJlYW1TZWxlY3Rpb24gewogICAgICAgIGlmICFmb3JjZVRyYW5zY29kZSxzb3VyY2UuU3VwcG9ydHNEaXJlY3RQbGF5ID09IHRydWUsRGV2aWNlQ2FwYWJpbGl0aWVzLm5hdGl2ZUNvbnRhaW5lcihzb3VyY2UuQ29udGFpbmVyKSB7CiAgICAgICAgICAgIHJldHVybiAuaW5pdChvcmlnaW5hbDp0cnVlLHBhdGg6bmlsLHBsYXlNZXRob2Q6IkRpcmVjdFBsYXkiLG1vZGU6IkRpcmVjdCBQbGF5IMK3IOWOn+Wni+eUu+i0qCDCtyDkuI3ovaznoIEiKQogICAgICAgIH0KICAgICAgICBpZiBsZXQgcGF0aD1zb3VyY2UuVHJhbnNjb2RpbmdVcmwsIXBhdGguaXNFbXB0eSB7CiAgICAgICAgICAgIGxldCBwYXJ0cz1VUkxDb21wb25lbnRzKHN0cmluZzpwYXRoKT8ucXVlcnlJdGVtcyA/PyBbXQogICAgICAgICAgICBsZXQgdmlkZW89cGFydHMuZmlyc3Qod2hlcmU6eyQwLm5hbWUubG93ZXJjYXNlZCgpPT0idmlkZW9jb2RlYyJ9KT8udmFsdWU/Lmxvd2VyY2FzZWQoKQogICAgICAgICAgICBsZXQgYXVkaW89cGFydHMuZmlyc3Qod2hlcmU6eyQwLm5hbWUubG93ZXJjYXNlZCgpPT0iYXVkaW9jb2RlYyJ9KT8udmFsdWU/Lmxvd2VyY2FzZWQoKQogICAgICAgICAgICBpZiAhZm9yY2VUcmFuc2NvZGUsdmlkZW89PSJjb3B5IiB7CiAgICAgICAgICAgICAgICByZXR1cm4gLmluaXQob3JpZ2luYWw6ZmFsc2UscGF0aDpwYXRoLHBsYXlNZXRob2Q6IkRpcmVjdFN0cmVhbSIsbW9kZTphdWRpbz09ImNvcHkiID8gIkRpcmVjdCBTdHJlYW0gwrcg5peg5o2f5bCB6KOF6YCC6YWNIjoiRGlyZWN0IFN0cmVhbSDCtyDop4bpopHljp/moLcgLyDpn7PpopHpgILphY0iKQogICAgICAgICAgICB9CiAgICAgICAgICAgIHJldHVybiAuaW5pdChvcmlnaW5hbDpmYWxzZSxwYXRoOnBhdGgscGxheU1ldGhvZDoiVHJhbnNjb2RlIixtb2RlOmZvcmNlVHJhbnNjb2RlID8gIkFWRm91bmRhdGlvbiDkuI3lhbzlrrkgwrcgRW1ieSBITFMg6L2s56CBIjoiRW1ieSDliKTlrprkuI3lhbzlrrkgwrcgSExTIOi9rOeggSIpCiAgICAgICAgfQogICAgICAgIGlmICFmb3JjZVRyYW5zY29kZSxzb3VyY2UuU3VwcG9ydHNEaXJlY3RTdHJlYW09PXRydWUsRGV2aWNlQ2FwYWJpbGl0aWVzLm5hdGl2ZUNvbnRhaW5lcihzb3VyY2UuQ29udGFpbmVyKSxsZXQgcGF0aD1zb3VyY2UuRGlyZWN0U3RyZWFtVXJsLCFwYXRoLmlzRW1wdHkgewogICAgICAgICAgICByZXR1cm4gLmluaXQob3JpZ2luYWw6ZmFsc2UscGF0aDpwYXRoLHBsYXlNZXRob2Q6IkRpcmVjdFN0cmVhbSIsbW9kZToiRGlyZWN0IFN0cmVhbSDCtyDmnI3liqHlmajlhbzlrrnmtYEiKQogICAgICAgIH0KICAgICAgICB0aHJvdyBBUElFcnJvci5tZXNzYWdlKCJFbWJ5IOacquaPkOS+myBBVkZvdW5kYXRpb24g5Y+v55So55qE5aqS5L2T5rWB44CC5qOA5p+l5pyN5Yqh5Zmo6L2s56CB5p2D6ZmQ44CB6L2s56CB5Zmo5LiO572R57uc77ybTUtWIC8gV2ViREFWIOS4jeS7o+ihqCBpT1Mg5Y+v55u05pS+44CCIikKICAgIH0KfQoKLy8vIEFWUGxheWVyVmlld0NvbnRyb2xsZXIgcHJvdmlkZXMgUGlQLCBBaXJQbGF5IGFuZCBuYXRpdmUgYXVkaW8vc3VidGl0bGUgc2VsZWN0aW9uLgpzdHJ1Y3QgTmF0aXZlUGxheWVyQ29udHJvbGxlcjogVUlWaWV3Q29udHJvbGxlclJlcHJlc2VudGFibGUgewogICAgbGV0IHBsYXllcjpBVlBsYXllcgogICAgZnVuYyBtYWtlVUlWaWV3Q29udHJvbGxlcihjb250ZXh0OkNvbnRleHQpLT5BVlBsYXllclZpZXdDb250cm9sbGVyIHsKICAgICAgICBsZXQgY29udHJvbGxlcj1BVlBsYXllclZpZXdDb250cm9sbGVyKCkKICAgICAgICBjb250cm9sbGVyLnBsYXllcj1wbGF5ZXIKICAgICAgICBjb250cm9sbGVyLmFsbG93c1BpY3R1cmVJblBpY3R1cmVQbGF5YmFjaz10cnVlCiAgICAgICAgY29udHJvbGxlci5jYW5TdGFydFBpY3R1cmVJblBpY3R1cmVBdXRvbWF0aWNhbGx5RnJvbUlubGluZT10cnVlCiAgICAgICAgY29udHJvbGxlci51cGRhdGVzTm93UGxheWluZ0luZm9DZW50ZXI9dHJ1ZQogICAgICAgIGNvbnRyb2xsZXIuc2hvd3NQbGF5YmFja0NvbnRyb2xzPXRydWUKICAgICAgICByZXR1cm4gY29udHJvbGxlcgogICAgfQogICAgZnVuYyB1cGRhdGVVSVZpZXdDb250cm9sbGVyKF8gdWlWaWV3Q29udHJvbGxlcjpBVlBsYXllclZpZXdDb250cm9sbGVyLGNvbnRleHQ6Q29udGV4dCkgewogICAgICAgIGlmIHVpVmlld0NvbnRyb2xsZXIucGxheWVyICE9PSBwbGF5ZXIgeyB1aVZpZXdDb250cm9sbGVyLnBsYXllcj1wbGF5ZXIgfQogICAgfQp9Cg==
+import Foundation
+import SwiftUI
+import UIKit
+import AVFoundation
+import VideoToolbox
+
+/// Conservative Apple playback profile. No MKV/WebM/DTS claim, no fake HDR capability.
+enum DeviceCapabilities {
+    static func nativeContainer(_ value:String?)->Bool {
+        ["mp4","m4v","mov","mpegts","ts","m3u8"].contains(value?.lowercased() ?? "")
+    }
+    static func playbackRequest(userID:String,ticks:Int64,forceTranscode:Bool)->[String:Any] {
+        let codecs=VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? "h264,hevc":"h264"
+        let profile:[String:Any]=[
+            "Name":"NOCTRA AVFoundation",
+            "MaxStreamingBitrate":2_147_483_647,
+            "MaxStaticBitrate":2_147_483_647,
+            "DirectPlayProfiles":[["Container":"mp4,m4v,mov","Type":"Video","VideoCodec":codecs,"AudioCodec":"aac,ac3,eac3,mp3,alac"]],
+            "TranscodingProfiles":[[
+                "Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac",
+                "Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2",
+                "MinSegments":2,"SegmentLength":6,"BreakOnNonKeyFrames":false
+            ]],
+            // Subtitle selection is AVKit's native HLS media selection. No unsupported sidecar promises.
+            "SubtitleProfiles":[["Format":"vtt","Method":"Hls"],["Format":"pgssub","Method":"Encode"],["Format":"dvdsub","Method":"Encode"],["Format":"ass","Method":"Encode"]],
+            "CodecProfiles":[["Type":"Video","Codec":"h264","Conditions":[
+                ["Condition":"LessThanEqual","Property":"VideoBitDepth","Value":"8","IsRequired":true]
+            ]]]
+        ]
+        return ["UserId":userID,"StartTimeTicks":max(0,ticks),"MaxStreamingBitrate":2_147_483_647,
+                "EnableDirectPlay":!forceTranscode,"EnableDirectStream":!forceTranscode,
+                "EnableTranscoding":true,"AllowVideoStreamCopy":!forceTranscode,"AllowAudioStreamCopy":!forceTranscode,
+                "DeviceProfile":profile]
+    }
+}
+
+struct StreamSelection {
+    let original:Bool
+    let path:String?
+    let playMethod:String
+    let mode:String
+    static func select(source:PlaybackResponse.Source,forceTranscode:Bool)throws->StreamSelection {
+        if !forceTranscode,source.SupportsDirectPlay == true,DeviceCapabilities.nativeContainer(source.Container) {
+            return .init(original:true,path:nil,playMethod:"DirectPlay",mode:"Direct Play · 原始画质 · 不转码")
+        }
+        if let path=source.TranscodingUrl,!path.isEmpty {
+            let parts=URLComponents(string:path)?.queryItems ?? []
+            let video=parts.first(where:{$0.name.lowercased()=="videocodec"})?.value?.lowercased()
+            let audio=parts.first(where:{$0.name.lowercased()=="audiocodec"})?.value?.lowercased()
+            if !forceTranscode,video=="copy" {
+                return .init(original:false,path:path,playMethod:"DirectStream",mode:audio=="copy" ? "Direct Stream · 无损封装适配":"Direct Stream · 视频原样 / 音频适配")
+            }
+            return .init(original:false,path:path,playMethod:"Transcode",mode:forceTranscode ? "AVFoundation 不兼容 · Emby HLS 转码":"Emby 判定不兼容 · HLS 转码")
+        }
+        if !forceTranscode,source.SupportsDirectStream==true,DeviceCapabilities.nativeContainer(source.Container),let path=source.DirectStreamUrl,!path.isEmpty {
+            return .init(original:false,path:path,playMethod:"DirectStream",mode:"Direct Stream · 服务器兼容流")
+        }
+        throw APIError.message("Emby 未提供 AVFoundation 可用的媒体流。检查服务器转码权限、转码器与网络；MKV / WebDAV 不代表 iOS 可直放。")
+    }
+}
+
+/// AVPlayerViewController provides PiP, AirPlay and native audio/subtitle selection.
+struct NativePlayerController: UIViewControllerRepresentable {
+    let player:AVPlayer
+    func makeUIViewController(context:Context)->AVPlayerViewController {
+        let controller=AVPlayerViewController()
+        controller.player=player
+        controller.allowsPictureInPicturePlayback=true
+        controller.canStartPictureInPictureAutomaticallyFromInline=true
+        controller.updatesNowPlayingInfoCenter=true
+        controller.showsPlaybackControls=true
+        return controller
+    }
+    func updateUIViewController(_ uiViewController:AVPlayerViewController,context:Context) {
+        if uiViewController.player !== player { uiViewController.player=player }
+    }
+}

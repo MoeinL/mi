@@ -1,1 +1,118 @@
-aW1wb3J0IFN3aWZ0VUkKaW1wb3J0IEFWRm91bmRhdGlvbgppbXBvcnQgVUlLaXQKCkBNYWluQWN0b3IKZmluYWwgY2xhc3MgUGxheWJhY2tFbmdpbmU6T2JzZXJ2YWJsZU9iamVjdCB7CiAgICBAUHVibGlzaGVkIHByaXZhdGUoc2V0KSB2YXIgcGxheWVyOkFWUGxheWVyPwogICAgQFB1Ymxpc2hlZCBwcml2YXRlKHNldCkgdmFyIG1vZGU9IiIKICAgIEBQdWJsaXNoZWQgcHJpdmF0ZShzZXQpIHZhciBlcnJvcj0iIgogICAgQFB1Ymxpc2hlZCB2YXIgcmF0ZTpGbG9hdD0xCiAgICBwcml2YXRlIHZhciB0aW1lT2JzZXJ2ZXI6QW55PwogICAgcHJpdmF0ZSB2YXIgc3RhdGVPYnNlcnZlcnM6W05TT2JqZWN0UHJvdG9jb2xdPVtdCiAgICBwcml2YXRlIHZhciBwbGFuOlBsYXliYWNrUGxhbj8KICAgIHByaXZhdGUgd2VhayB2YXIgc3RvcmU6QXBwU3RvcmU/CiAgICBwcml2YXRlIHZhciByZXBvcnRlZFN0YXJ0PWZhbHNlCiAgICBwcml2YXRlIHZhciBkaWRSZXRyeVRyYW5zY29kZT1mYWxzZQogICAgcHJpdmF0ZSB2YXIgc291cmNlSXRlbTpNZWRpYUl0ZW0/CiAgICBmdW5jIHN0YXJ0KGl0ZW06TWVkaWFJdGVtLHN0b3JlOkFwcFN0b3JlKSBhc3luYyB7CiAgICAgICAgZ3VhcmQgcGxheWVyPT1uaWwgZWxzZXtyZXR1cm59CiAgICAgICAgc2VsZi5zdG9yZT1zdG9yZTtzb3VyY2VJdGVtPWl0ZW0KICAgICAgICBkbyB7CiAgICAgICAgICAgIHZhciBzZWxlY3RlZD10cnkgYXdhaXQgc3RvcmUucGxheWJhY2soaXRlbSkKICAgICAgICAgICAgdmFyIGNhbmRpZGF0ZT1BVlBsYXllcih1cmw6c2VsZWN0ZWQudXJsKQogICAgICAgICAgICBsZXQgcGxheWFibGU9YXdhaXQgU2VsZi5pc1BsYXlhYmxlKGNhbmRpZGF0ZS5jdXJyZW50SXRlbSkKICAgICAgICAgICAgaWYgIXBsYXlhYmxlICYmIHNlbGVjdGVkLnBsYXlNZXRob2QgIT0gIlRyYW5zY29kZSIgewogICAgICAgICAgICAgICAgc2VsZWN0ZWQ9dHJ5IGF3YWl0IHN0b3JlLnBsYXliYWNrKGl0ZW0sZm9yY2VUcmFuc2NvZGU6dHJ1ZSkKICAgICAgICAgICAgICAgIGNhbmRpZGF0ZT1BVlBsYXllcih1cmw6c2VsZWN0ZWQudXJsKQogICAgICAgICAgICAgICAgZ3VhcmQgYXdhaXQgU2VsZi5pc1BsYXlhYmxlKGNhbmRpZGF0ZS5jdXJyZW50SXRlbSkgZWxzZSB7dGhyb3cgQVBJRXJyb3IubWVzc2FnZSgiQVZGb3VuZGF0aW9uIOaXoOazleaSreaUviBFbWJ5IOi/lOWbnueahOa1geOAguivt+ajgOafpei9rOeggeWZqOOAgee9kee7nOS4juacjeWKoeerr+aSreaUvuiDveWKm+OAgiIpfQogICAgICAgICAgICB9CiAgICAgICAgICAgIHBsYW49c2VsZWN0ZWQ7bW9kZT1zZWxlY3RlZC5tb2RlO3BsYXllcj1jYW5kaWRhdGUKICAgICAgICAgICAgY2FuZGlkYXRlLmFsbG93c0V4dGVybmFsUGxheWJhY2s9dHJ1ZQogICAgICAgICAgICBpZiBzZWxlY3RlZC50aWNrcz4wIHtjYW5kaWRhdGUuc2Vlayh0bzpDTVRpbWUodmFsdWU6c2VsZWN0ZWQudGlja3MsdGltZXNjYWxlOjEwXzAwMF8wMDApKX0KICAgICAgICAgICAgaW5zdGFsbFByb2dyZXNzKGZvcjpjYW5kaWRhdGUscGxhbjpzZWxlY3RlZCkKICAgICAgICAgICAgaW5zdGFsbE9ic2VydmVycyhmb3I6Y2FuZGlkYXRlLHBsYW46c2VsZWN0ZWQpCiAgICAgICAgICAgIHRyeT8gYXdhaXQgc3RvcmUucmVwb3J0KHNlbGVjdGVkLHBvc2l0aW9uOkRvdWJsZShzZWxlY3RlZC50aWNrcykvMTBfMDAwXzAwMCxldmVudDoiU3RhcnQiKQogICAgICAgICAgICByZXBvcnRlZFN0YXJ0PXRydWUKICAgICAgICAgICAgY2FuZGlkYXRlLnBsYXlJbW1lZGlhdGVseShhdFJhdGU6cmF0ZSkKICAgICAgICB9Y2F0Y2h7c2VsZi5lcnJvcj1lcnJvci5sb2NhbGl6ZWREZXNjcmlwdGlvbn0KICAgIH0KICAgIHByaXZhdGUgc3RhdGljIGZ1bmMgaXNQbGF5YWJsZShfIGl0ZW06QVZQbGF5ZXJJdGVtPykgYXN5bmMgLT4gQm9vbCB7CiAgICAgICAgZ3VhcmQgbGV0IGl0ZW0gZWxzZXtyZXR1cm4gZmFsc2V9CiAgICAgICAgaWYgaXRlbS5zdGF0dXMgPT0gLnJlYWR5VG9QbGF5e3JldHVybiB0cnVlfQogICAgICAgIHJldHVybiBhd2FpdCB3aXRoQ2hlY2tlZENvbnRpbnVhdGlvbiB7IGNvbnRpbnVhdGlvbiBpbgogICAgICAgICAgICB2YXIgb2JzZXJ2YXRpb246TlNLZXlWYWx1ZU9ic2VydmF0aW9uPwogICAgICAgICAgICBvYnNlcnZhdGlvbj1pdGVtLm9ic2VydmUoXC5zdGF0dXMsb3B0aW9uczpbLmluaXRpYWwsLm5ld10pe2l0ZW0sXyBpbgogICAgICAgICAgICAgICAgaWYgaXRlbS5zdGF0dXMgIT0gLnVua25vd24ge29ic2VydmF0aW9uPy5pbnZhbGlkYXRlKCk7Y29udGludWF0aW9uLnJlc3VtZShyZXR1cm5pbmc6aXRlbS5zdGF0dXMgPT0gLnJlYWR5VG9QbGF5KX0KICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KICAgIHByaXZhdGUgZnVuYyBpbnN0YWxsUHJvZ3Jlc3MoZm9yIHBsYXllcjpBVlBsYXllcixwbGFuOlBsYXliYWNrUGxhbikgewogICAgICAgIHRpbWVPYnNlcnZlcj1wbGF5ZXIuYWRkUGVyaW9kaWNUaW1lT2JzZXJ2ZXIoZm9ySW50ZXJ2YWw6Q01UaW1lKHNlY29uZHM6MTIscHJlZmVycmVkVGltZXNjYWxlOjEpLHF1ZXVlOi5tYWluKXtbd2VhayBzZWxmXSB0aW1lIGluCiAgICAgICAgICAgIGd1YXJkIHRpbWUuc2Vjb25kcy5pc0Zpbml0ZSxsZXQgc2VsZiBlbHNle3JldHVybn0KICAgICAgICAgICAgVGFza3t0cnk/IGF3YWl0IHNlbGYuc3RvcmU/LnJlcG9ydChwbGFuLHBvc2l0aW9uOnRpbWUuc2Vjb25kcyxwYXVzZWQ6cGxheWVyLnJhdGU9PTApfQogICAgICAgIH0KICAgIH0KICAgIHByaXZhdGUgZnVuYyBpbnN0YWxsT2JzZXJ2ZXJzKGZvciBwbGF5ZXI6QVZQbGF5ZXIscGxhbjpQbGF5YmFja1BsYW4pIHsKICAgICAgICBsZXQgY2VudGVyPU5vdGlmaWNhdGlvbkNlbnRlci5kZWZhdWx0CiAgICAgICAgc3RhdGVPYnNlcnZlcnMuYXBwZW5kKGNlbnRlci5hZGRPYnNlcnZlcihmb3JOYW1lOkFWUGxheWVySXRlbS5kaWRQbGF5VG9FbmRUaW1lTm90aWZpY2F0aW9uLG9iamVjdDpwbGF5ZXIuY3VycmVudEl0ZW0scXVldWU6Lm1haW4pe1t3ZWFrIHNlbGZdIF8gaW4KICAgICAgICAgICAgVGFza3t0cnk/IGF3YWl0IHNlbGY/LnN0b3JlPy5yZXBvcnQocGxhbixwb3NpdGlvbjpEb3VibGUocGxhbi5kdXJhdGlvbikvMTBfMDAwXzAwMCxldmVudDoiU3RvcHBlZCIpO2F3YWl0IHNlbGY/LnN0b3JlPy5zdG9wVHJhbnNjb2RpbmcocGxhbil9CiAgICAgICAgfSkKICAgICAgICBzdGF0ZU9ic2VydmVycy5hcHBlbmQoY2VudGVyLmFkZE9ic2VydmVyKGZvck5hbWU6QVZQbGF5ZXJJdGVtLnBsYXliYWNrU3RhbGxlZE5vdGlmaWNhdGlvbixvYmplY3Q6cGxheWVyLmN1cnJlbnRJdGVtLHF1ZXVlOi5tYWluKXtbd2VhayBzZWxmXSBfIGluIHNlbGY/LmVycm9yPSLmkq3mlL7mmoLml7blgZzmu57vvJrmo4Dmn6XnvZHnu5zmiJYgRW1ieSDovaznoIHnirbmgIHjgIIifSkKICAgICAgICBzdGF0ZU9ic2VydmVycy5hcHBlbmQoY2VudGVyLmFkZE9ic2VydmVyKGZvck5hbWU6QVZQbGF5ZXJJdGVtLmZhaWxlZFRvUGxheVRvRW5kVGltZU5vdGlmaWNhdGlvbixvYmplY3Q6cGxheWVyLmN1cnJlbnRJdGVtLHF1ZXVlOi5tYWluKXtbd2VhayBzZWxmXSBub3RlIGluCiAgICAgICAgICAgIGxldCBmYWlsdXJlPShub3RlLnVzZXJJbmZvP1tBVlBsYXllckl0ZW1GYWlsZWRUb1BsYXlUb0VuZFRpbWVFcnJvcktleV0gYXM/IEVycm9yKT8ubG9jYWxpemVkRGVzY3JpcHRpb24gPz8gIkFWUGxheWVyIOaSreaUvuWksei0pSIKICAgICAgICAgICAgVGFza3tATWFpbkFjdG9yIGluIGF3YWl0IHNlbGY/LnJldHJ5VHJhbnNjb2RlKHJlYXNvbjpmYWlsdXJlKX0KICAgICAgICB9KQogICAgICAgIHN0YXRlT2JzZXJ2ZXJzLmFwcGVuZChjZW50ZXIuYWRkT2JzZXJ2ZXIoZm9yTmFtZTpBVlBsYXllckl0ZW0ubmV3RXJyb3JMb2dFbnRyeU5vdGlmaWNhdGlvbixvYmplY3Q6cGxheWVyLmN1cnJlbnRJdGVtLHF1ZXVlOi5tYWluKXtbd2VhayBzZWxmXSBfIGluCiAgICAgICAgICAgIGd1YXJkIGxldCBzZWxmLHBsYXllci5jdXJyZW50SXRlbT8uc3RhdHVzID09IC5mYWlsZWQgZWxzZXtyZXR1cm59CiAgICAgICAgICAgIFRhc2t7QE1haW5BY3RvciBpbiBhd2FpdCBzZWxmLnJldHJ5VHJhbnNjb2RlKHJlYXNvbjpwbGF5ZXIuY3VycmVudEl0ZW0/LmVycm9yPy5sb2NhbGl6ZWREZXNjcmlwdGlvbiA/PyAiQVZQbGF5ZXJJdGVtIHN0YXR1cyBmYWlsZWQiKX0KICAgICAgICB9KQogICAgfQogICAgcHJpdmF0ZSBmdW5jIHJldHJ5VHJhbnNjb2RlKHJlYXNvbjpTdHJpbmcpIGFzeW5jIHsKICAgICAgICBndWFyZCAhZGlkUmV0cnlUcmFuc2NvZGUsbGV0IHNvdXJjZUl0ZW0sbGV0IHN0b3JlLGxldCBvbGRQbGFuPXBsYW4sb2xkUGxhbi5wbGF5TWV0aG9kICE9ICJUcmFuc2NvZGUiIGVsc2Uge2Vycm9yPXJlYXNvbjtyZXR1cm59CiAgICAgICAgZGlkUmV0cnlUcmFuc2NvZGU9dHJ1ZQogICAgICAgIGVycm9yPSLljp/lp4vmtYHmkq3mlL7lpLHotKXvvIzmraPlnKjor7fmsYIgRW1ieSDovaznoIHigKYiCiAgICAgICAgaWYgbGV0IHRpbWVPYnNlcnZlcixsZXQgcGxheWVyIHtwbGF5ZXIucmVtb3ZlVGltZU9ic2VydmVyKHRpbWVPYnNlcnZlcik7c2VsZi50aW1lT2JzZXJ2ZXI9bmlsfQogICAgICAgIHN0YXRlT2JzZXJ2ZXJzLmZvckVhY2goTm90aWZpY2F0aW9uQ2VudGVyLmRlZmF1bHQucmVtb3ZlT2JzZXJ2ZXIpO3N0YXRlT2JzZXJ2ZXJzPVtdCiAgICAgICAgcGxheWVyPy5wYXVzZSgpO3BsYXllcj1uaWwKICAgICAgICBhd2FpdCBzdG9yZS5zdG9wVHJhbnNjb2Rpbmcob2xkUGxhbikKICAgICAgICBkbyB7CiAgICAgICAgICAgIGxldCB0cmFuc2NvZGU9dHJ5IGF3YWl0IHN0b3JlLnBsYXliYWNrKHNvdXJjZUl0ZW0sZm9yY2VUcmFuc2NvZGU6dHJ1ZSkKICAgICAgICAgICAgbGV0IGZhbGxiYWNrPUFWUGxheWVyKHVybDp0cmFuc2NvZGUudXJsKQogICAgICAgICAgICBndWFyZCBhd2FpdCBTZWxmLmlzUGxheWFibGUoZmFsbGJhY2suY3VycmVudEl0ZW0pIGVsc2V7dGhyb3cgQVBJRXJyb3IubWVzc2FnZSgiRW1ieSDovaznoIHmtYHku43ml6Dms5XnlLEgQVZGb3VuZGF0aW9uIOaSreaUviIpfQogICAgICAgICAgICBwbGFuPXRyYW5zY29kZTttb2RlPXRyYW5zY29kZS5tb2RlO2Vycm9yPSIiCiAgICAgICAgICAgIHBsYXllcj1mYWxsYmFjaztpbnN0YWxsUHJvZ3Jlc3MoZm9yOmZhbGxiYWNrLHBsYW46dHJhbnNjb2RlKTtpbnN0YWxsT2JzZXJ2ZXJzKGZvcjpmYWxsYmFjayxwbGFuOnRyYW5zY29kZSkKICAgICAgICAgICAgdHJ5PyBhd2FpdCBzdG9yZS5yZXBvcnQodHJhbnNjb2RlLHBvc2l0aW9uOkRvdWJsZSh0cmFuc2NvZGUudGlja3MpLzEwXzAwMF8wMDAsZXZlbnQ6IlN0YXJ0IikKICAgICAgICAgICAgZmFsbGJhY2sucGxheUltbWVkaWF0ZWx5KGF0UmF0ZTpyYXRlKQogICAgICAgIH1jYXRjaHtzZWxmLmVycm9yPSLljp/lp4vmtYHkuI7ovaznoIHmtYHlnYfkuI3lj6/mkq3mlL7vvJpcKGVycm9yLmxvY2FsaXplZERlc2NyaXB0aW9uKSJ9CiAgICB9CiAgICBmdW5jIHNldFJhdGUoXyB2YWx1ZTpGbG9hdCl7cmF0ZT12YWx1ZTtpZiBsZXQgcGxheWVyLHBsYXllci50aW1lQ29udHJvbFN0YXR1cyA9PSAucGxheWluZ3twbGF5ZXIucmF0ZT12YWx1ZX19CiAgICBmdW5jIHN0b3AoKSB7CiAgICAgICAgZ3VhcmQgbGV0IHBsYXllciBlbHNle3JldHVybn0KICAgICAgICBpZiBsZXQgdGltZU9ic2VydmVyIHtwbGF5ZXIucmVtb3ZlVGltZU9ic2VydmVyKHRpbWVPYnNlcnZlcik7c2VsZi50aW1lT2JzZXJ2ZXI9bmlsfQogICAgICAgIHN0YXRlT2JzZXJ2ZXJzLmZvckVhY2goTm90aWZpY2F0aW9uQ2VudGVyLmRlZmF1bHQucmVtb3ZlT2JzZXJ2ZXIpO3N0YXRlT2JzZXJ2ZXJzPVtdCiAgICAgICAgcGxheWVyLnBhdXNlKCkKICAgICAgICBpZiBsZXQgcGxhbiB7CiAgICAgICAgICAgIFRhc2t7aWYgcmVwb3J0ZWRTdGFydCB7dHJ5PyBhd2FpdCBzdG9yZT8ucmVwb3J0KHBsYW4scG9zaXRpb246cGxheWVyLmN1cnJlbnRUaW1lKCkuc2Vjb25kcyxldmVudDoiU3RvcHBlZCIpfTthd2FpdCBzdG9yZT8uc3RvcFRyYW5zY29kaW5nKHBsYW4pfQogICAgICAgIH0KICAgICAgICBzZWxmLnBsYXllcj1uaWw7c2VsZi5wbGFuPW5pbAogICAgfQp9CgpzdHJ1Y3QgQXV0aGVudGljYXRlZFBvc3RlcjpWaWV3IHsKICAgIEBFbnZpcm9ubWVudE9iamVjdCB2YXIgc3RvcmU6QXBwU3RvcmUKICAgIGxldCBpdGVtOk1lZGlhSXRlbQogICAgQFN0YXRlIHByaXZhdGUgdmFyIGltYWdlOlVJSW1hZ2U/CiAgICB2YXIgYm9keTpzb21lIFZpZXcgewogICAgICAgIFpTdGFjayhhbGlnbm1lbnQ6LmJvdHRvbUxlYWRpbmcpewogICAgICAgICAgICBpZiBsZXQgaW1hZ2Uge0ltYWdlKHVpSW1hZ2U6aW1hZ2UpLnJlc2l6YWJsZSgpLnNjYWxlZFRvRmlsbCgpfQogICAgICAgICAgICBlbHNlIHtSZWN0YW5nbGUoKS5maWxsKExpbmVhckdyYWRpZW50KGNvbG9yczpbQ29sb3Iud2hpdGUub3BhY2l0eSgwLjEpLENvbG9yLmJsYWNrXSxzdGFydFBvaW50Oi50b3BMZWFkaW5nLGVuZFBvaW50Oi5ib3R0b21UcmFpbGluZykpfQogICAgICAgICAgICBUZXh0KGl0ZW0uTmFtZSkuZm9udCguY2FwdGlvbi53ZWlnaHQoLnNlbWlib2xkKSkubGluZUxpbWl0KDEpLnBhZGRpbmcoOSkuc2hhZG93KGNvbG9yOi5ibGFjayxyYWRpdXM6NSkKICAgICAgICB9LnRhc2soaWQ6aXRlbS5JZCl7YXdhaXQgbG9hZCgpfQogICAgfQogICAgcHJpdmF0ZSBmdW5jIGxvYWQoKSBhc3luYyB7CiAgICAgICAgZ3VhcmQgbGV0IHVybD1zdG9yZS5pbWFnZVVSTChpdGVtKSwhc3RvcmUudG9rZW4uaXNFbXB0eSBlbHNle3JldHVybn0KICAgICAgICB2YXIgcmVxdWVzdD1VUkxSZXF1ZXN0KHVybDp1cmwpO3JlcXVlc3Quc2V0VmFsdWUoIk1lZGlhQnJvd3NlciBUb2tlbj1cIlwoc3RvcmUudG9rZW4pXCIsIENsaWVudD1cIk5PQ1RSQVwiLCBEZXZpY2U9XCJpT1NcIiwgRGV2aWNlSWQ9XCJub2N0cmEtaW9zXCIsIFZlcnNpb249XCIxLjBcIiIsZm9ySFRUUEhlYWRlckZpZWxkOiJYLUVtYnktQXV0aG9yaXphdGlvbiIpCiAgICAgICAgaWYgbGV0IChkYXRhLF8pPXRyeT8gYXdhaXQgVVJMU2Vzc2lvbi5zaGFyZWQuZGF0YShmb3I6cmVxdWVzdCksbGV0IGRlY29kZWQ9VUlJbWFnZShkYXRhOmRhdGEpe2ltYWdlPWRlY29kZWR9CiAgICB9Cn0K
+import SwiftUI
+import AVFoundation
+import UIKit
+
+@MainActor
+final class PlaybackEngine:ObservableObject {
+    @Published private(set) var player:AVPlayer?
+    @Published private(set) var mode=""
+    @Published private(set) var error=""
+    @Published var rate:Float=1
+    private var timeObserver:Any?
+    private var stateObservers:[NSObjectProtocol]=[]
+    private var plan:PlaybackPlan?
+    private weak var store:AppStore?
+    private var reportedStart=false
+    private var didRetryTranscode=false
+    private var sourceItem:MediaItem?
+    func start(item:MediaItem,store:AppStore) async {
+        guard player==nil else{return}
+        self.store=store;sourceItem=item
+        do {
+            var selected=try await store.playback(item)
+            var candidate=AVPlayer(url:selected.url)
+            let playable=await Self.isPlayable(candidate.currentItem)
+            if !playable && selected.playMethod != "Transcode" {
+                selected=try await store.playback(item,forceTranscode:true)
+                candidate=AVPlayer(url:selected.url)
+                guard await Self.isPlayable(candidate.currentItem) else {throw APIError.message("AVFoundation 无法播放 Emby 返回的流。请检查转码器、网络与服务端播放能力。")}
+            }
+            plan=selected;mode=selected.mode;player=candidate
+            candidate.allowsExternalPlayback=true
+            if selected.ticks>0 {candidate.seek(to:CMTime(value:selected.ticks,timescale:10_000_000))}
+            installProgress(for:candidate,plan:selected)
+            installObservers(for:candidate,plan:selected)
+            try? await store.report(selected,position:Double(selected.ticks)/10_000_000,event:"Start")
+            reportedStart=true
+            candidate.playImmediately(atRate:rate)
+        }catch{self.error=error.localizedDescription}
+    }
+    private static func isPlayable(_ item:AVPlayerItem?) async -> Bool {
+        guard let item else{return false}
+        if item.status == .readyToPlay{return true}
+        return await withCheckedContinuation { continuation in
+            var observation:NSKeyValueObservation?
+            observation=item.observe(\.status,options:[.initial,.new]){item,_ in
+                if item.status != .unknown {observation?.invalidate();continuation.resume(returning:item.status == .readyToPlay)}
+            }
+        }
+    }
+    private func installProgress(for player:AVPlayer,plan:PlaybackPlan) {
+        timeObserver=player.addPeriodicTimeObserver(forInterval:CMTime(seconds:12,preferredTimescale:1),queue:.main){[weak self] time in
+            guard time.seconds.isFinite,let self else{return}
+            Task{try? await self.store?.report(plan,position:time.seconds,paused:player.rate==0)}
+        }
+    }
+    private func installObservers(for player:AVPlayer,plan:PlaybackPlan) {
+        let center=NotificationCenter.default
+        stateObservers.append(center.addObserver(forName:AVPlayerItem.didPlayToEndTimeNotification,object:player.currentItem,queue:.main){[weak self] _ in
+            Task{try? await self?.store?.report(plan,position:Double(plan.duration)/10_000_000,event:"Stopped");await self?.store?.stopTranscoding(plan)}
+        })
+        stateObservers.append(center.addObserver(forName:AVPlayerItem.playbackStalledNotification,object:player.currentItem,queue:.main){[weak self] _ in self?.error="播放暂时停滞：检查网络或 Emby 转码状态。"})
+        stateObservers.append(center.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:player.currentItem,queue:.main){[weak self] note in
+            let failure=(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "AVPlayer 播放失败"
+            Task{@MainActor in await self?.retryTranscode(reason:failure)}
+        })
+        stateObservers.append(center.addObserver(forName:AVPlayerItem.newErrorLogEntryNotification,object:player.currentItem,queue:.main){[weak self] _ in
+            guard let self,player.currentItem?.status == .failed else{return}
+            Task{@MainActor in await self.retryTranscode(reason:player.currentItem?.error?.localizedDescription ?? "AVPlayerItem status failed")}
+        })
+    }
+    private func retryTranscode(reason:String) async {
+        guard !didRetryTranscode,let sourceItem,let store,let oldPlan=plan,oldPlan.playMethod != "Transcode" else {error=reason;return}
+        didRetryTranscode=true
+        error="原始流播放失败，正在请求 Emby 转码…"
+        if let timeObserver,let player {player.removeTimeObserver(timeObserver);self.timeObserver=nil}
+        stateObservers.forEach(NotificationCenter.default.removeObserver);stateObservers=[]
+        player?.pause();player=nil
+        await store.stopTranscoding(oldPlan)
+        do {
+            let transcode=try await store.playback(sourceItem,forceTranscode:true)
+            let fallback=AVPlayer(url:transcode.url)
+            guard await Self.isPlayable(fallback.currentItem) else{throw APIError.message("Emby 转码流仍无法由 AVFoundation 播放")}
+            plan=transcode;mode=transcode.mode;error=""
+            player=fallback;installProgress(for:fallback,plan:transcode);installObservers(for:fallback,plan:transcode)
+            try? await store.report(transcode,position:Double(transcode.ticks)/10_000_000,event:"Start")
+            fallback.playImmediately(atRate:rate)
+        }catch{self.error="原始流与转码流均不可播放：\(error.localizedDescription)"}
+    }
+    func setRate(_ value:Float){rate=value;if let player,player.timeControlStatus == .playing{player.rate=value}}
+    func stop() {
+        guard let player else{return}
+        if let timeObserver {player.removeTimeObserver(timeObserver);self.timeObserver=nil}
+        stateObservers.forEach(NotificationCenter.default.removeObserver);stateObservers=[]
+        player.pause()
+        if let plan {
+            Task{if reportedStart {try? await store?.report(plan,position:player.currentTime().seconds,event:"Stopped")};await store?.stopTranscoding(plan)}
+        }
+        self.player=nil;self.plan=nil
+    }
+}
+
+struct AuthenticatedPoster:View {
+    @EnvironmentObject var store:AppStore
+    let item:MediaItem
+    @State private var image:UIImage?
+    var body:some View {
+        ZStack(alignment:.bottomLeading){
+            if let image {Image(uiImage:image).resizable().scaledToFill()}
+            else {Rectangle().fill(LinearGradient(colors:[Color.white.opacity(0.1),Color.black],startPoint:.topLeading,endPoint:.bottomTrailing))}
+            Text(item.Name).font(.caption.weight(.semibold)).lineLimit(1).padding(9).shadow(color:.black,radius:5)
+        }.task(id:item.Id){await load()}
+    }
+    private func load() async {
+        guard let url=store.imageURL(item),!store.token.isEmpty else{return}
+        var request=URLRequest(url:url);request.setValue("MediaBrowser Token=\"\(store.token)\", Client=\"NOCTRA\", Device=\"iOS\", DeviceId=\"noctra-ios\", Version=\"1.0\"",forHTTPHeaderField:"X-Emby-Authorization")
+        if let (data,_)=try? await URLSession.shared.data(for:request),let decoded=UIImage(data:data){image=decoded}
+    }
+}
