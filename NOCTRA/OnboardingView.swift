@@ -238,16 +238,16 @@ private struct OBStats: View {
     let reducedMotion: Bool; let active: Bool; @State private var progress: CGFloat = 0
     private func animate() { if reducedMotion { progress = 1 } else { withAnimation(.easeOut(duration: 0.9)) { progress = 1 } } }
     var body: some View { VStack(spacing: 10) {
-        HStack(spacing: 10) { OBStatCard(title: "本週觀看", value: "12.4 小時", content: OBHourlyBars(progress: progress)).frame(maxWidth: .infinity); OBStatCard(title: "觀看趨勢", value: "近 24 小時", content: OBAreaChart(progress: progress)).frame(maxWidth: .infinity) }
-        OBStatCard(title: "每週節奏", value: "演示數據", content: OBWeekBars(progress: progress)).frame(maxWidth: .infinity)
+        HStack(spacing: 10) { OBStatCard(title: "本週觀看", value: "12.4 小時") { OBHourlyBars(progress: progress) }.frame(maxWidth: .infinity); OBStatCard(title: "觀看趨勢", value: "近 24 小時") { OBAreaChart(progress: progress) }.frame(maxWidth: .infinity) }
+        OBStatCard(title: "每週節奏", value: "演示數據") { OBWeekBars(progress: progress) }.frame(maxWidth: .infinity)
         Text("演示數據 · 內置演示海報 · 非可播放資源").font(.system(size: 10)).foregroundColor(.secondary)
         Text("影片資訊來源 TheMovieDB · NOCTRA 與其非附屬關係").font(.system(size: 9)).foregroundColor(.secondary)
     }.padding(.vertical, 6).onAppear { if active { animate() } }.onChange(of: active) { if $0 { progress = 0; animate() } }
     }
 }
 private struct OBStatCard<Content: View>: View {
-    let title: String; let value: String; @ViewBuilder let content: Content
-    var body: some View { VStack(alignment: .leading, spacing: 10) { Text(title).font(.caption.weight(.medium)).foregroundColor(.secondary); Text(value).font(.system(size: 20, weight: .bold, design: .rounded)); content.frame(height: 62) }.padding(14).background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).shadow(color: .black.opacity(0.07), radius: 14, y: 6) }
+    let title: String; let value: String; @ViewBuilder let content: () -> Content
+    var body: some View { VStack(alignment: .leading, spacing: 10) { Text(title).font(.caption.weight(.medium)).foregroundColor(.secondary); Text(value).font(.system(size: 20, weight: .bold, design: .rounded)); content().frame(height: 62) }.padding(14).background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).shadow(color: .black.opacity(0.07), radius: 14, y: 6) }
 }
 private struct OBHourlyBars: View {
     let progress: CGFloat; let values: [CGFloat] = [0.28, 0.45, 0.8, 0.55, 0.35, 0.7, 0.92, 0.58]
