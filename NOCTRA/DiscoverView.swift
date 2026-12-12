@@ -30,26 +30,16 @@ struct DiscoverDashboardView: View {
                 ForEach(moduleOrder.filter { visibleModules.contains($0) }, id: \.self) { module in
                     section(module)
                 }
-                Color.clear.frame(height: 26)
+                Button { editing = true } label: { Label("編輯發現頁布局", systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 14) }.buttonStyle(.plain)
+                Color.clear.frame(height: 12)
             }
             .padding(.bottom, 16)
         }
+        .refreshable { await catalog.reload(key: embeddedTMDBKey); await store.loadHome() }
         .background(Color.white.ignoresSafeArea())
         .foregroundStyle(Color.black)
         .ignoresSafeArea(edges: .top)
         .toolbar(.hidden, for: .navigationBar)
-        }
-        .overlay(alignment: .topTrailing) {
-            Button { editing = true } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.black).frame(width: 42, height: 42).background(.regularMaterial, in: Circle())
-            }.padding(.top, 6).padding(.trailing, 18).accessibilityLabel("編輯發現頁模組")
-        }
-        .overlay(alignment: .topLeading) {
-            Button { Task { await catalog.reload(key: embeddedTMDBKey) } } label: {
-                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
-                    .frame(width: 42, height: 42).background(.regularMaterial, in: Circle())
-            }.padding(.top, 6).padding(.leading, 18).accessibilityLabel("刷新发现内容")
         }
         .task(id: store.active?.id) { await store.loadHome() }
         .task(id: embeddedTMDBKey) { await catalog.load(key: embeddedTMDBKey) }
@@ -79,7 +69,9 @@ struct DiscoverDashboardView: View {
     private var hero: some View {
         let items = catalog.trending
         let item = items.isEmpty ? nil : items[heroIndex % items.count]
-        return ZStack(alignment: .bottomLeading) {
+        return GeometryReader { screen in
+        let heroHeight = min(680, max(540, screen.size.height * 0.70))
+        ZStack(alignment: .bottom) {
             GeometryReader { geo in
                 Group {
                     if let path = item?.backdropPath, let url = catalog.imageURL(path, size: "w1280") {
@@ -91,24 +83,45 @@ struct DiscoverDashboardView: View {
                 }.frame(width: geo.size.width, height: geo.size.height).clipped()
             }
             LinearGradient(colors: [.clear, .black.opacity(0.23), .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 9) {
-                Text(item == nil ? "NOCTRA  ·  預覽" : "本週焦點  ·  \(item?.mediaType == "tv" ? "影集" : "電影")")
-                    .font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(.white.opacity(0.9))
-                Text(item?.title ?? "探索你的下一部\n心頭好").font(.system(size: 32, weight: .bold, design: .rounded)).lineLimit(2).foregroundStyle(.white)
-            if let item, !item.overview.isEmpty { Text(item.overview).font(.subheadline).lineLimit(2).lineSpacing(3).foregroundStyle(.white.opacity(0.92)) }
-            else { Text(item == nil ? (catalog.apiKeyMissing ? "新增 TMDB API Key，即可浏览即时电影与影集推荐。" : "正在准备今日推荐内容。") : "尚无简介").font(.subheadline).lineLimit(2).lineSpacing(3).foregroundStyle(.white.opacity(0.92)) }
-                HStack(spacing: 10) {
-                    if let item, item.voteAverage > 0 { Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill").foregroundStyle(.yellow) }
-                    if let item { Text(item.year == "—" ? "日期未公布" : item.year).foregroundStyle(.white.opacity(0.85)) }
-                    else { Text("等待真实片单").foregroundStyle(.white.opacity(0.85)) }
-                    Spacer()
-                    if items.count > 1 {
-                        HStack(spacing: 5) { ForEach(items.prefix(6).indices, id: \.self) { i in Capsule().fill(i == heroIndex % items.count ? .white : .white.opacity(0.42)).frame(width: i == heroIndex % items.count ? 17 : 5, height: 5) } }
+            VStack(alignment: .center, spacing: 10) {
+                Text(item?.title ?? "探索你的下一部\n心頭好")
+                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
+                if let item {
+                    Text("\(item.mediaType == "tv" ? "影集" : "電影") · \(item.exactDate.isEmpty ? "日期未公布" : item.exactDate)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                } else {
+                    Text("NOCTRA · 等待推荐")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                if let item, !item.overview.isEmpty {
+                    Text(item.overview).font(.subheadline).lineLimit(2).lineSpacing(3).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.95))
+                } else {
+                    Text(item == nil ? (catalog.apiKeyMissing ? "新增 TMDB API Key，即可浏览即时电影与影集推荐。" : "正在准备今日推荐内容。") : "尚无简介")
+                        .font(.subheadline).lineLimit(2).lineSpacing(3).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.95))
+                }
+                if let item, item.voteAverage > 0 {
+                    Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.yellow)
+                }
+                if items.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(items.prefix(6).indices, id: \.self) { i in
+                            Capsule()
+                                .fill(i == heroIndex % items.count ? .white : .white.opacity(0.42))
+                                .frame(width: i == heroIndex % items.count ? 17 : 5, height: 5)
+                        }
                     }
-                }.font(.caption.weight(.semibold))
-            }.padding(.horizontal, 22).padding(.bottom, 120).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }.padding(.horizontal, 28).padding(.bottom, 140).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
-        .frame(height: 510).background(Color(white: 0.18))
+        .frame(height: heroHeight).background(Color(white: 0.18))
                 .overlay(alignment: .bottom) { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.82), location: 0.58), .init(color: .white, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 132).allowsHitTesting(false) }
                 .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
                     guard catalog.trending.count > 1 else { return }
@@ -121,7 +134,8 @@ struct DiscoverDashboardView: View {
                     else if value.translation.width > 35 { heroIndex = (heroIndex - 1 + count) % count }
                 })
                 .contentShape(Rectangle()).onTapGesture { if !items.isEmpty { heroIndex = (heroIndex + 1) % min(6, items.count) } }
-        .accessibilityElement(children: .combine).accessibilityHint("左右滑動或點按切換焦點推薦")
+        .frame(height: heroHeight).accessibilityElement(children: .combine).accessibilityHint("左右滑動或點按切換焦點推薦")
+        }
     }
     private var heroFallback: some View { ZStack { Color(white: 0.13); Image(systemName: "sparkles.tv").font(.system(size: 38)).foregroundStyle(.white.opacity(0.36)) } }
 
@@ -359,8 +373,9 @@ struct DiscoverDashboardView: View {
         case "正在觀看": items = []; embyItems = store.resume
         case "熱門排行": items = catalog.trending; embyItems = []
         case "動畫片單": items = catalog.animation; embyItems = []
-        case "时下热门剧集": items = sceneCategory == "韓剧" ? catalog.korean : sceneCategory == "日剧" ? catalog.japanese : sceneCategory == "短剧" ? catalog.shortForm : catalog.series; embyItems = []
-        case "流媒体 Top 10", "播出平台": items = Array(Set(catalog.providerTitles.values.flatMap { $0 }.map(\.id))).compactMap { id in catalog.providerTitles.values.flatMap { $0 }.first(where: { $0.id == id }) }; embyItems = []
+        case "时下热门剧集": items = sceneCategory == "韩剧" ? catalog.korean : sceneCategory == "日剧" ? catalog.japanese : sceneCategory == "短剧" ? catalog.shortForm : catalog.series; embyItems = []
+        case "流媒体 Top 10": items = Array(Set(catalog.providerTitles.values.flatMap { $0 }.map(\.id))).compactMap { id in catalog.providerTitles.values.flatMap { $0 }.first(where: { $0.id == id }) }; embyItems = []
+        case "播出平台": items = catalog.providerTitles.values.flatMap { $0 }; embyItems = []
         default: items = catalog.trending; embyItems = []
         }
         return NavigationLink { DDiscoverSeeAllView(title: title, items: items, embyItems: embyItems) } label: {
@@ -444,6 +459,7 @@ private struct DTMDBMetadataDetail: View {
     @State private var isLoadingLogo = false
     private var mediaLabel: String { item.mediaType == "tv" ? "影集" : "电影" }
     var body: some View {
+        GeometryReader { screen in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ZStack(alignment: .bottomLeading) {
@@ -451,7 +467,8 @@ private struct DTMDBMetadataDetail: View {
                         if let path = item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
                             AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } else { Color(white: 0.14) } }
                         } else { Color(white: 0.14) }
-                    }.frame(height: 250).clipped()
+                    }.frame(width: screen.size.width, height: 250).clipped()
+                    .offset(x: -16)
                     LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .center, endPoint: .bottom)
                     if let logoURL {
                         AsyncImage(url: logoURL) { phase in if let image = phase.image { image.resizable().scaledToFit() } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white) } }.frame(maxWidth: 260, maxHeight: 85).padding(18)
@@ -467,7 +484,8 @@ private struct DTMDBMetadataDetail: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity).background(Color.white)
+        .frame(maxWidth: screen.size.width).background(Color.white)
+        }.frame(maxWidth: .infinity).background(Color.white)
         .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task { await loadLogo() }

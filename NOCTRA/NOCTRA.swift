@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import Security
+import UIKit
 
 @main
 struct NoctraApp: App {
@@ -249,6 +250,7 @@ struct RootView:View {
  @AppStorage("onboardingSixPagesDone") private var onboardingDone=false
  @State private var tab=0
  @State private var showingSearch=false
+ @State private var showingAddServer=false
  private let titles=["发现","媒体库","服务器","设置"]
  private let symbols=["sparkles","square.grid.2x2","server.rack","slider.horizontal.3"]
  var body:some View {
@@ -267,7 +269,10 @@ struct RootView:View {
          HStack(spacing:10) {
            HStack(spacing:2) {
              ForEach(0..<4,id:\.self) { index in
-               Button { tab=index } label: {
+               Button {
+                 lightHaptic()
+                 withAnimation(.easeInOut(duration:0.18)) { tab=index }
+               } label: {
                  VStack(spacing:4) {
                    Image(systemName:symbols[index]).font(.system(size:16,weight:tab == index ? .semibold : .regular))
                    Text(titles[index]).font(.system(size:10,weight:tab == index ? .semibold : .regular))
@@ -277,15 +282,54 @@ struct RootView:View {
                }.buttonStyle(.plain)
              }
            }.padding(5).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.black.opacity(0.06),lineWidth:1)).shadow(color:.black.opacity(0.12),radius:16,y:6)
-           Button { showingSearch=true } label: {
-             Image(systemName:"magnifyingglass").font(.system(size:18,weight:.semibold)).foregroundStyle(.black)
+           Button {
+             lightHaptic()
+             if tab == 2 { showingAddServer=true } else { showingSearch=true }
+           } label: {
+             Image(systemName: tab == 2 ? "plus" : "magnifyingglass").font(.system(size:18,weight:.semibold)).foregroundStyle(.black)
                .frame(width:54,height:54).background(.regularMaterial,in:Circle()).overlay(Circle().stroke(Color.black.opacity(0.06),lineWidth:1)).shadow(color:.black.opacity(0.12),radius:16,y:6)
-           }.buttonStyle(.plain).accessibilityLabel("搜索")
+           }.buttonStyle(.plain).accessibilityLabel(tab == 2 ? "添加服务器或资源库" : "搜索")
          }.padding(.horizontal,18).padding(.bottom,8)
        }
        .sheet(isPresented:$showingSearch){SearchView()}
+       .sheet(isPresented:$showingAddServer){ServerAddSheet()}
      }
    }.preferredColorScheme(.light)
+ }
+ private func lightHaptic() { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+}
+struct ServerAddSheet: View {
+ @EnvironmentObject private var store: AppStore
+ @Environment(\.dismiss) private var dismiss
+ var body: some View {
+   NavigationStack {
+     Form {
+       Section("连接信息") {
+         TextField("服务器名称（可选）", text: $store.serverName)
+           .textInputAutocapitalization(.words)
+         TextField("服务器地址", text: $store.baseURL)
+           .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+         TextField("用户名", text: $store.user)
+           .textInputAutocapitalization(.never).autocorrectionDisabled()
+         SecureField("密码", text: $store.password)
+       }
+       Section {
+         Button {
+           Task {
+             await store.connect()
+             if store.status == "连接成功" { dismiss() }
+           }
+         } label: {
+           HStack { Spacer(); if store.isLoading { ProgressView().padding(.trailing, 6) }; Text(store.isLoading ? "正在连接…" : "连接并添加服务器").fontWeight(.semibold); Spacer() }
+         }.disabled(store.isLoading || store.baseURL.isEmpty || store.user.isEmpty || store.password.isEmpty)
+       }
+       if !store.status.isEmpty { Section { Text(store.status).font(.footnote).foregroundStyle(store.status == "连接成功" ? Color.green : Color.secondary) } }
+     }
+     .navigationTitle("添加服务器或资源库")
+     .navigationBarTitleDisplayMode(.inline)
+     .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("取消") { dismiss() } } }
+   }
+   .preferredColorScheme(.light)
  }
 }
 struct SearchView:View {
