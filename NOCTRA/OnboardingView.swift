@@ -4,7 +4,36 @@ import SwiftUI
 struct OnboardingView: View {
     let completion: () -> Void
     @State private var page = 0
+    @State private var progress: CGFloat = 0
+    @State private var transitioning = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct TimerID: Equatable {
+        let page: Int
+        let scenePhase: ScenePhase
+        let reducedMotion: Bool
+    }
+
+    private func resetTiming(for nextPage: Int) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            transitioning = true
+            progress = nextPage == 5 ? 1 : 0
+        }
+    }
+
+    private func selectPage(_ nextPage: Int) {
+        guard nextPage != page, (0..<6).contains(nextPage) else { return }
+        resetTiming(for: nextPage)
+        page = nextPage
+    }
+
+    private func advance() {
+        guard !transitioning, scenePhase == .active else { return }
+        if page < 5 { selectPage(page + 1) } else { completion() }
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -19,7 +48,7 @@ struct OnboardingView: View {
                         }
                         .accessibilityLabel("跳過引導")
                     }.padding(.horizontal, 18)
-                    TabView(selection: $page) {
+                    TabView(selection: Binding(get: { page }, set: { selectPage($0) })) {
                         OBPage1(reducedMotion: reduceMotion, active: page == 0).tag(0)
                         OBPage2(reducedMotion: reduceMotion, active: page == 1).tag(1)
                         OBPage3(reducedMotion: reduceMotion, active: page == 2).tag(2)
@@ -32,7 +61,7 @@ struct OnboardingView: View {
                     .accessibilityLabel("引導頁面")
                     .accessibilityValue("第 \(page + 1) 頁，共 6 頁")
                     .frame(maxHeight: .infinity)
-                    OBFooter(page: page, advance: { if page < 5 { page += 1 } else { completion() } }, reducedMotion: reduceMotion)
+                    OBFooter(page: page, progress: progress, isTransitioning: transitioning || scenePhase != .active, advance: advance, reducedMotion: reduceMotion)
                         .padding(.horizontal, 22)
                         .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12))
                 }
@@ -40,6 +69,31 @@ struct OnboardingView: View {
         }
         .tint(.blue)
         .preferredColorScheme(.light)
+        .onChange(of: scenePhase) { _ in resetTiming(for: page) }
+        .task(id: TimerID(page: page, scenePhase: scenePhase, reducedMotion: reduceMotion)) {
+            let timerID = TimerID(page: page, scenePhase: scenePhase, reducedMotion: reduceMotion)
+            guard !Task.isCancelled else { return }
+            resetTiming(for: timerID.page)
+            guard timerID.scenePhase == .active else { return }
+            do {
+                // Every entry, including the first page and foreground resume, gets a short lock.
+                try await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled,
+                      timerID == TimerID(page: page, scenePhase: scenePhase, reducedMotion: reduceMotion) else { return }
+                transitioning = false
+                guard timerID.page < 5 else { return }
+                if !timerID.reducedMotion {
+                    withAnimation(.linear(duration: 5)) { progress = 1 }
+                }
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                guard !Task.isCancelled, scenePhase == .active,
+                      timerID == TimerID(page: page, scenePhase: scenePhase, reducedMotion: reduceMotion) else { return }
+                selectPage(timerID.page + 1)
+            } catch {
+                // A page, scene phase, or accessibility change cancels this timer.
+                return
+            }
+        }
     }
 }
 
@@ -56,24 +110,39 @@ private struct OBBackground: View {
 
 private struct OBFooter: View {
     let page: Int
+    let progress: CGFloat
+    let isTransitioning: Bool
     let advance: () -> Void
     let reducedMotion: Bool
     var body: some View {
         VStack(spacing: 18) {
             HStack(spacing: 7) {
                 ForEach(0..<6, id: \.self) { index in
-                    Capsule().fill(index == page ? Color.blue : Color.black.opacity(0.16))
-                        .frame(width: index == page ? 25 : 7, height: 7)
-                        .animation(reducedMotion ? nil : .easeInOut(duration: 0.3), value: page)
+                    if index == page {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.gray.opacity(0.20))
+                                Capsule().fill(Color.blue).frame(width: proxy.size.width * min(max(progress, 0), 1))
+                            }
+                        }.frame(width: 34, height: 7)
+                    } else {
+                        Capsule().fill(index < page ? Color.blue : Color.gray.opacity(0.20))
+                            .frame(width: 7, height: 7)
+                    }
                 }
-            }.accessibilityElement(children: .ignore).accessibilityLabel("引導進度，第 \(page + 1) 頁，共 6 頁")
+            }
+            .id(page) // Discard the previous page's in-flight fill animation.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("引導進度，第 \(page + 1) 頁，共 6 頁")
             Button(action: advance) {
                 Text(page == 5 ? "開始使用" : "繼續")
                     .font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                     .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(Color.blue, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }.buttonStyle(OBPressStyle()).accessibilityLabel(page == 5 ? "開始使用" : "下一頁")
-            .allowsHitTesting(true)
+                    .background(isTransitioning ? Color.gray : Color.blue, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(OBPressStyle())
+            .disabled(isTransitioning)
+            .accessibilityLabel(page == 5 ? "開始使用" : "下一頁")
         }
     }
 }
@@ -140,7 +209,17 @@ private struct OBDepthPosters: View {
             ZStack {
                 OBPoster(number: 3).frame(width: 126, height: 188).blur(radius: 5).opacity(0.65).rotationEffect(.degrees(-10)).offset(x: -104 + CGFloat(sin(t * 0.34) * 15), y: 12)
                 OBPoster(number: 7).frame(width: 148, height: 216).blur(radius: 2).opacity(0.82).rotationEffect(.degrees(9)).offset(x: 105 + CGFloat(cos(t * 0.27) * 13), y: -2)
-                OBPoster(number: 1).frame(width: 170, height: 246).overlay(Text("N").font(.system(size: 34, weight: .black, design: .rounded)).foregroundStyle(.white).shadow(radius: 4)).shadow(color: .black.opacity(0.22), radius: 24, y: 16).offset(x: CGFloat(sin(t * 0.18) * 7), y: CGFloat(cos(t * 0.22) * 4))
+                OBPoster(number: 1).frame(width: 170, height: 246).overlay {
+                    VStack {
+                        Text("N").font(.system(size: 28, weight: .black, design: .rounded)).foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.72), lineWidth: 1.2))
+                            .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+                            .padding(.top, 16)
+                        Spacer()
+                    }
+                }.shadow(color: .black.opacity(0.22), radius: 24, y: 16).offset(x: CGFloat(sin(t * 0.18) * 7), y: CGFloat(cos(t * 0.22) * 4))
             }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.top, 20)
         }
     }
@@ -233,14 +312,14 @@ private struct OBPage6: View {
     let reducedMotion: Bool
     let active: Bool
     var body: some View { OBPageShell(title: "看見你的觀看節奏", subtitle: "簡單的統計，讓每一段時間都更有意義。", active: active, reducedMotion: reducedMotion) { OBStats(reducedMotion: reducedMotion, active: active) }
-        .accessibilityElement(children: .combine).accessibilityLabel("看見你的觀看節奏。簡單的統計，讓每一段時間都更有意義。演示數據。") }
+        .accessibilityElement(children: .combine).accessibilityLabel("看見你的觀看節奏。簡單的統計，讓每一段時間都更有意義。演示數據，僅供示意。") }
 }
 private struct OBStats: View {
     let reducedMotion: Bool; let active: Bool; @State private var progress: CGFloat = 0
     private func animate() { if reducedMotion { progress = 1 } else { withAnimation(.easeOut(duration: 0.9)) { progress = 1 } } }
     var body: some View { VStack(spacing: 10) {
         HStack(spacing: 10) { OBStatCard(title: "本週觀看", value: "12.4 小時") { OBHourlyBars(progress: progress) }.frame(maxWidth: .infinity); OBStatCard(title: "觀看趨勢", value: "近 24 小時") { OBAreaChart(progress: progress) }.frame(maxWidth: .infinity) }
-        OBStatCard(title: "每週節奏", value: "演示數據") { OBWeekBars(progress: progress) }.frame(maxWidth: .infinity)
+        OBStatCard(title: "每週節奏", value: "日均 1.8 小時") { OBWeekBars(progress: progress) }.frame(maxWidth: .infinity)
         Text("演示數據 · 內置演示海報 · 非可播放資源").font(.system(size: 10)).foregroundColor(.secondary)
         Text("影片資訊來源 TheMovieDB · NOCTRA 與其非附屬關係").font(.system(size: 9)).foregroundColor(.secondary)
     }.padding(.vertical, 6).onAppear { if active { animate() } }.onChange(of: active) { isActive in if isActive { animate() } else { var transaction = Transaction(); transaction.disablesAnimations = true; withTransaction(transaction) { progress = 0 } } }

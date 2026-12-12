@@ -61,7 +61,7 @@ final class AppStore: ObservableObject {
         servers = (try? JSONDecoder().decode([ServerProfile].self, from: UserDefaults.standard.data(forKey:"servers") ?? Data())) ?? []
         if let s = servers.first { activate(s) }
     }
-    func activate(_ server: ServerProfile) { active=server; token=keychain.read(server.id) ?? "" }
+    func activate(_ server: ServerProfile) { if active?.id != server.id { items=[];resume=[];status="" }; active=server; token=keychain.read(server.id) ?? "" }
     func connect() async {
         isLoading=true;status="正在连接 Emby…"
         do {
@@ -132,6 +132,7 @@ final class AppStore: ObservableObject {
                 }
             } catch { if loadError.isEmpty { loadError=error.localizedDescription } }
         }
+        guard !Task.isCancelled, active?.id == s.id else { return }
         var seen=Set<String>()
         items=Array(latestItems.filter{seen.insert($0.Id).inserted}.prefix(24))
         resume=resumeItems
@@ -247,43 +248,78 @@ final class TokenVault {
 struct RootView:View {
  @AppStorage("onboardingSixPagesDone") private var onboardingDone=false
  @State private var tab=0
+ @State private var showingSearch=false
+ private let titles=["发现","媒体库","服务器","设置"]
+ private let symbols=["sparkles","square.grid.2x2","server.rack","slider.horizontal.3"]
  var body:some View {
    Group {
-     if !onboardingDone {
-       OnboardingView { onboardingDone=true }
-     } else {
-      TabView(selection:$tab) {
-         HomeView().tabItem{Label("发现",systemImage:"sparkles")}.tag(0)
-         LibrariesView().tabItem{Label("媒体库",systemImage:"square.grid.2x2")}.tag(1)
-         ServersView().tabItem{Label("服务器",systemImage:"server.rack")}.tag(2)
-         SettingsView().tabItem{Label("设置",systemImage:"slider.horizontal.3")}.tag(3)
-       }.tint(.white).preferredColorScheme(.dark)
+     if !onboardingDone { OnboardingView { onboardingDone=true } }
+     else {
+       Group {
+           switch tab {
+           case 0: DiscoverDashboardView()
+           case 1: LibrariesView()
+           case 2: ServersView()
+           default: SettingsView()
+           }
+         }
+         .safeAreaInset(edge:.bottom,spacing:0) {
+         HStack(spacing:10) {
+           HStack(spacing:2) {
+             ForEach(0..<4,id:\.self) { index in
+               Button { tab=index } label: {
+                 VStack(spacing:4) {
+                   Image(systemName:symbols[index]).font(.system(size:16,weight:tab == index ? .semibold : .regular))
+                   Text(titles[index]).font(.system(size:10,weight:tab == index ? .semibold : .regular))
+                 }.foregroundStyle(tab == index ? Color.black : Color.secondary)
+                   .frame(maxWidth:.infinity).frame(height:52)
+                   .background(tab == index ? Color.black.opacity(0.07) : Color.clear,in:Capsule())
+               }.buttonStyle(.plain)
+             }
+           }.padding(5).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.black.opacity(0.06),lineWidth:1)).shadow(color:.black.opacity(0.12),radius:16,y:6)
+           Button { showingSearch=true } label: {
+             Image(systemName:"magnifyingglass").font(.system(size:18,weight:.semibold)).foregroundStyle(.black)
+               .frame(width:54,height:54).background(.regularMaterial,in:Circle()).overlay(Circle().stroke(Color.black.opacity(0.06),lineWidth:1)).shadow(color:.black.opacity(0.12),radius:16,y:6)
+           }.buttonStyle(.plain).accessibilityLabel("搜索")
+         }.padding(.horizontal,18).padding(.bottom,8)
+       }
+       .sheet(isPresented:$showingSearch){SearchView()}
      }
-   }
+   }.preferredColorScheme(.light)
  }
 }
+struct SearchView:View {
+ @EnvironmentObject var store:AppStore
+ @Environment(\.dismiss) private var dismiss
+ @State private var query=""
+ private var results:[MediaItem] { let all=store.items+store.resume; guard !query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return all};return all.filter{$0.Name.localizedCaseInsensitiveContains(query)} }
+ var body:some View { NavigationStack { List {
+   if results.isEmpty { VStack(spacing:12) { Image(systemName:"magnifyingglass").font(.largeTitle).foregroundStyle(.secondary); Text(query.isEmpty ? "搜索媒体" : "没有匹配结果").font(.headline); Text(query.isEmpty ? "搜索已加载的 Emby 影片和剧集。" : "请尝试其他关键词，或先连接服务器并刷新发现页。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }.frame(maxWidth:.infinity).padding(.vertical,50) }
+   ForEach(results,id:\.Id){item in NavigationLink(destination:DetailView(item:item)){HStack{AuthenticatedPoster(item:item).frame(width:48,height:68).clipped().clipShape(RoundedRectangle(cornerRadius:6));Text(item.Name).foregroundStyle(.primary)}}}
+ }.searchable(text:$query,prompt:"影片、剧集").navigationTitle("搜索").navigationBarTitleDisplayMode(.inline).toolbar{ToolbarItem(placement:.navigationBarTrailing){Button("完成"){dismiss()}}} } }
+}
 
-struct HomeView:View {
+struct DiscoverView:View {
  @EnvironmentObject var store:AppStore
  var body:some View { NavigationStack { ScrollView { VStack(alignment:.leading,spacing:26) {
-   if let hero=store.items.first { ZStack(alignment:.bottomLeading) { poster(hero).frame(height:440).clipped().overlay(LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)); VStack(alignment:.leading,spacing:10){Text("NOCTRA  /  FEATURED").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.orange); Text(hero.Name).font(.system(size:34,weight:.light,design:.serif)); Text(hero.Overview ?? "你的私人影像收藏").lineLimit(2).font(.subheadline).foregroundStyle(.white.opacity(0.7)); NavigationLink(value:hero){Label("查看作品",systemImage:"arrow.right").font(.subheadline.weight(.semibold)).padding(.top,8)} }.padding(22) }.clipShape(RoundedRectangle(cornerRadius:22)).padding(.horizontal,16) }
+   if let hero=store.items.first { ZStack(alignment:.bottomLeading) { poster(hero).frame(height:440).clipped().overlay(LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)); VStack(alignment:.leading,spacing:10){Text("NOCTRA  /  FEATURED").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.orange); Text(hero.Name).font(.system(size:34,weight:.light,design:.serif)); Text(hero.Overview ?? "你的私人影像收藏").lineLimit(2).font(.subheadline).foregroundStyle(.black.opacity(0.68)); NavigationLink(value:hero){Label("查看作品",systemImage:"arrow.right").font(.subheadline.weight(.semibold)).padding(.top,8)} }.padding(22) }.clipShape(RoundedRectangle(cornerRadius:22)).padding(.horizontal,16) }
    if store.active == nil || (store.items.isEmpty && store.resume.isEmpty) {
      VStack(alignment:.leading,spacing:12){
        Text(store.active == nil ? "欢迎来到 NOCTRA":"影厅已连接").font(.title2.weight(.light))
        if store.active != nil && store.status == "正在加载你的媒体库…" { ProgressView("正在读取资源库与影片…").tint(.orange) }
-       Text(store.active == nil ? "连接你自己的 Emby 服务器后，这里会出现真实媒体。现在也可以先探索应用。" : (store.status.isEmpty ? "正在从你的 Emby 资源库读取影片。" : store.status)).font(.subheadline).foregroundStyle(.white.opacity(0.62))
+       Text(store.active == nil ? "连接你自己的 Emby 服务器后，这里会出现真实媒体。现在也可以先探索应用。" : (store.status.isEmpty ? "正在从你的 Emby 资源库读取影片。" : store.status)).font(.subheadline).foregroundStyle(.black.opacity(0.62))
        NavigationLink(destination:ServersView()){Label(store.active == nil ? "前往服务器页面":"管理服务器与资源库",systemImage:"server.rack").padding(.vertical,8).foregroundStyle(.orange)}
-     }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:18)).padding(.horizontal,18)
+     }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.045),in:RoundedRectangle(cornerRadius:18)).padding(.horizontal,18)
    }
    shelf("继续观看",items:store.resume)
    shelf("最近加入",items:store.items)
    if store.items.contains(where:{$0.hasTMDBMetadata}) || store.resume.contains(where:{$0.hasTMDBMetadata}) {
-     HStack(spacing:5){Text("影片資訊來源");Text("TheMovieDB").fontWeight(.semibold)}.font(.caption2).foregroundStyle(.white.opacity(0.48)).padding(.horizontal,18).padding(.top,2)
+     HStack(spacing:5){Text("影片資訊來源");Text("TheMovieDB").fontWeight(.semibold)}.font(.caption2).foregroundStyle(.secondary).padding(.horizontal,18).padding(.top,2)
    }
    if !store.status.isEmpty { Text(store.status).font(.caption).foregroundStyle(.orange).padding(.horizontal,18) }
- }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.navigationBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.white)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
+ }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.navigationBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.primary)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
  @ViewBuilder func poster(_ item:MediaItem)->some View { AuthenticatedPoster(item:item).frame(maxWidth:.infinity,maxHeight:.infinity).clipped() }
- func shelf(_ title:String,items:[MediaItem])->some View { VStack(alignment:.leading,spacing:12){ HStack{Text(title).font(.title3.weight(.semibold)); Spacer(); Image(systemName:"arrow.right").font(.caption).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal,18); ScrollView(.horizontal,showsIndicators:false){HStack(spacing:12){ForEach(items){item in NavigationLink(value:item){VStack(alignment:.leading,spacing:7){poster(item).frame(width:144,height:205).clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.white); if let ticks=item.UserData?.PlaybackPositionTicks,let length=item.RunTimeTicks,length>0 {ProgressView(value:Double(ticks),total:Double(length)).tint(.orange)} }}}}.padding(.horizontal,18)} } }
+ func shelf(_ title:String,items:[MediaItem])->some View { VStack(alignment:.leading,spacing:12){ HStack{Text(title).font(.title3.weight(.semibold)); Spacer(); Image(systemName:"arrow.right").font(.caption).foregroundStyle(.secondary) }.padding(.horizontal,18); ScrollView(.horizontal,showsIndicators:false){HStack(spacing:12){ForEach(items){item in NavigationLink(value:item){VStack(alignment:.leading,spacing:7){poster(item).frame(width:144,height:205).clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary); if let ticks=item.UserData?.PlaybackPositionTicks,let length=item.RunTimeTicks,length>0 {ProgressView(value:Double(ticks),total:Double(length)).tint(.orange)} }}}}.padding(.horizontal,18)} } }
 }
 struct DetailView:View {
  @EnvironmentObject var store:AppStore
@@ -301,8 +337,8 @@ struct DetailView:View {
          LinearGradient(colors:[.clear,.black],startPoint:.center,endPoint:.bottom)
          VStack(alignment:.leading,spacing:8){
            Text(item.mediaType?.uppercased() ?? "FEATURE").font(.caption).tracking(2).foregroundStyle(.orange)
-           Text(item.Name).font(.largeTitle.weight(.light))
-           Text([item.ProductionYear.map{String($0)},item.CommunityRating.map{String(format:"★ %.1f",$0)}].compactMap{$0}.joined(separator:"   ")).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+           Text(item.Name).font(.largeTitle.weight(.light)).foregroundStyle(.white)
+           Text([item.ProductionYear.map{String($0)},item.CommunityRating.map{String(format:"★ %.1f",$0)}].compactMap{$0}.joined(separator:"   ")).font(.subheadline).foregroundStyle(.white.opacity(0.85))
          }.padding(20)
        }.frame(height:420).clipped().clipShape(RoundedRectangle(cornerRadius:18))
        if item.mediaType != "Series" && item.mediaType != "Season" {
@@ -312,7 +348,7 @@ struct DetailView:View {
          }
          Text("画质优先原始流 · 进入播放前由 Emby 与 Apple 能力协商").font(.caption).foregroundStyle(.secondary)
        }
-       if let overview=item.Overview,!overview.isEmpty {Text(overview).foregroundStyle(.white.opacity(0.72))}
+       if let overview=item.Overview,!overview.isEmpty {Text(overview).foregroundStyle(.black.opacity(0.72))}
        if !seasons.isEmpty {
          Picker("剧季",selection:$selectedSeason){ForEach(seasons){season in Text(season.Name).tag(season.Id)}}.pickerStyle(.menu)
          .onChange(of:selectedSeason){value in Task {await loadEpisodes(value)}}
@@ -322,9 +358,9 @@ struct DetailView:View {
          NavigationLink(destination:DetailView(item:episode)){
            HStack(spacing:12){
              Text(String(format:"E%02d",episode.IndexNumber ?? 0)).font(.caption.monospacedDigit()).foregroundStyle(.orange)
-             VStack(alignment:.leading,spacing:4){Text(episode.Name).foregroundStyle(.white);if (episode.UserData?.PlaybackPositionTicks ?? 0)>0 {Text("继续观看").font(.caption2).foregroundStyle(.secondary)}}
+             VStack(alignment:.leading,spacing:4){Text(episode.Name).foregroundStyle(.primary);if (episode.UserData?.PlaybackPositionTicks ?? 0)>0 {Text("继续观看").font(.caption2).foregroundStyle(.secondary)}}
              Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
-           }.padding(14).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:12))
+           }.padding(14).background(.black.opacity(0.055),in:RoundedRectangle(cornerRadius:12))
          }
        }
        if !error.isEmpty {Text(error).font(.footnote).foregroundStyle(.orange)}
@@ -376,7 +412,7 @@ struct LibrariesView:View {
      ScrollView{VStack(alignment:.leading,spacing:20){
        Text("你的私人收藏").font(.largeTitle.weight(.light)).padding(.horizontal,18)
        ForEach(libraries){library in NavigationLink(destination:LibraryContentsView(library:library)){
-         HStack{Image(systemName:"rectangle.stack.fill").font(.title2).foregroundStyle(.orange);Text(library.Name).font(.headline);Spacer();Image(systemName:"arrow.up.right")}.padding(24).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:18))
+         HStack{Image(systemName:"rectangle.stack.fill").font(.title2).foregroundStyle(.orange);Text(library.Name).font(.headline);Spacer();Image(systemName:"arrow.up.right")}.padding(24).background(.black.opacity(0.045),in:RoundedRectangle(cornerRadius:18))
        }.padding(.horizontal,18)}
        if store.active==nil {Text("连接服务器后，这里会列出 Emby 中的电影、剧集及其他媒体库。").foregroundStyle(.secondary).padding(18)}
        if !error.isEmpty {Text(error).foregroundStyle(.orange).padding(18)}
@@ -396,7 +432,7 @@ struct LibraryContentsView:View {
    ScrollView{
      LazyVGrid(columns:[GridItem(.adaptive(minimum:140),spacing:14)],spacing:22){
        ForEach(items){item in NavigationLink(destination:DetailView(item:item)){
-         VStack(alignment:.leading,spacing:8){AuthenticatedPoster(item:item).frame(height:218).clipped().clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption).lineLimit(1).foregroundStyle(.white)}
+         VStack(alignment:.leading,spacing:8){AuthenticatedPoster(item:item).frame(height:218).clipped().clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption).lineLimit(1).foregroundStyle(.primary)}
        }}
      }.padding(18)
      if hasMore {Button(loading ? "读取中…":"载入更多"){Task{await load()}}.disabled(loading).padding()}
@@ -441,11 +477,19 @@ struct ServersView:View {
 }
 struct SettingsView:View {
  @State private var showingOnboarding=false
+ @State private var tmdbKey=TMDBKeyVault.read()
  var body:some View {NavigationStack{List{
+   Section("TMDB API") { SecureField("TMDB API Key",text:$tmdbKey).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of:tmdbKey){value in TMDBKeyVault.save(value)}; Text("内置 TMDB Key 已预填，也可在此替换；更改保存在此设备的 iOS Keychain。清空可停用 TMDB 推荐。内置值可从 App 提取，请留意使用额度。") .font(.footnote).foregroundStyle(.secondary) }
    Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
    Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
    Section("关于"){Text("NOCTRA · 原生 iOS 客户端");Text("不含 mpv / FFmpeg / 第三方依赖")}
  }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){OnboardingView { showingOnboarding=false }}}
 }
-extension Color { static let noctra=Color(red:0.035,green:0.043,blue:0.055) }
+extension Color { static let noctra=Color.white }
+
+enum TMDBKeyVault {
+ private static let service="NOCTRA.TMDB.APIKey", account="user-supplied", bundledFallback="226348f35f223ea73ae3c54ee112a0ae"
+ static func read()->String { let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne];var result:CFTypeRef?;guard SecItemCopyMatching(q as CFDictionary,&result)==errSecSuccess,let data=result as? Data else{return bundledFallback};return String(data:data,encoding:.utf8) ?? bundledFallback }
+ static func save(_ value:String) { let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account];SecItemDelete(q as CFDictionary);var item=q;item[kSecValueData as String]=Data(value.trimmingCharacters(in:.whitespacesAndNewlines).utf8);item[kSecAttrAccessible as String]=kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;SecItemAdd(item as CFDictionary,nil) }
+}

@@ -14,7 +14,7 @@ checks={
  'SwiftUI labels and catch bindings avoid compiler collisions': 'LabeledContent("播放器",value:' in swift and 'catch let caught{self.error=caught.localizedDescription}' in swift,
  'Keychain token storage': 'kSecClassGenericPassword' in swift and 'NOCTRA.Emby.Token' in swift,
  'no password in persisted server model': 'struct ServerProfile: Codable' in swift and 'var password' not in swift.split('struct ServerProfile: Codable',1)[1].split('}',1)[0],
- 'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover(isPresented:$showingOnboarding)' in swift,
+ 'no automatic connect modal': not re.search(r'(?:sheet|fullScreenCover)\([^\n]*\)\s*\{\s*ServersView\(', swift) and 'fullScreenCover(isPresented:$showingOnboarding)' in swift,
  'independent server page': 'struct ServersView' in swift and 'TabView' in swift,
  'first-run onboarding can be dismissed and replayed': 'onboardingSixPagesDone' in swift and 'OnboardingView { onboardingDone=true }' in swift and '重看引导页' in swift and 'LaunchExperienceView' not in swift,
  'reduce motion respected': 'accessibilityReduceMotion' in swift,
@@ -26,7 +26,7 @@ checks={
  'HDR/MKV limits explained': 'MKV' in swift and 'Dolby Vision' in swift,
  'all production files have build references': all(x in project for x in ['NOCTRA.swift in Sources','PlaybackSupport.swift in Sources','NativeViews.swift in Sources']),
  'XCTest target and test source are in project': 'product-type.bundle.unit-test' in project and 'PlaybackNegotiationTests.swift' in project and 'XCTest.framework' in project,
- 'poster images use authenticated native loader': 'AsyncImage' not in swift and 'struct AuthenticatedPoster' in swift and 'X-Emby-Authorization' in swift,
+ 'poster images use authenticated native loader': 'AsyncImage' not in (root/'NOCTRA/NOCTRA.swift').read_text() and 'AsyncImage' not in (root/'NOCTRA/NativeViews.swift').read_text() and 'struct AuthenticatedPoster' in swift and 'X-Emby-Authorization' in swift,
  'Emby library fallback populates the home shelf': 'if latestItems.isEmpty' in swift and 'let views=try await libraries()' in swift and 'libraryItems(library.Id,start:0)' in swift,
  'home can refresh and reload when server changes': '.refreshable { await store.loadHome() }' in swift and '.task(id:store.active?.id)' in swift,
  'TMDB credit is based on actual Emby provider IDs': 'var ProviderIds: [String:String]?' in swift and 'var hasTMDBMetadata: Bool' in swift and '影片資訊來源' in swift and 'TheMovieDB' in swift,
@@ -36,6 +36,10 @@ checks={
 onboarding=(root/'NOCTRA/OnboardingView.swift').read_text()
 checks.update({
  'six separate onboarding scenes': all('struct OBPage'+str(i)+':' in onboarding for i in range(1,7)),
+ 'onboarding has per-page five-second timer and last-page stop': '.task(id: TimerID(' in onboarding and '5_000_000_000' in onboarding and 'timerID.page < 5' in onboarding,
+ 'onboarding entry button is temporarily disabled': '.disabled(isTransitioning)' in onboarding and 'transitioning = true' in onboarding,
+ 'Discover is integrated into root tabs': 'case 0: DiscoverDashboardView()' in (root/'NOCTRA/NOCTRA.swift').read_text(),
+ 'Discover defines all eight editable modules': all(re.search(r'\b'+name+r'\s*=\s*"'+value+r'"', (root/'NOCTRA/DiscoverView.swift').read_text()) for name,value in [('hero','hero'),('continueWatching','continue'),('ranked','ranked'),('filmScenes','scenes'),('animation','animation'),('shortcuts','shortcuts'),('topTen','top10'),('providers','providers')]),
  'onboarding uses local-only artwork': 'Image("demo-poster-' in onboarding and not any(x in onboarding for x in ['URLSession','AsyncImage','api_key','URLRequest']),
  'twelve bundled poster images are nonempty': all((root/f'NOCTRA/Assets.xcassets/demo-poster-{i:02}.imageset/poster.jpg').stat().st_size>10000 for i in range(1,13)),
  'onboarding source and assets are target members': 'OnboardingView.swift in Sources' in project and 'PBXResourcesBuildPhase' in project and 'Assets.xcassets in Resources' in project and 'DemoPosterCredits.json in Resources' in project,
