@@ -29,7 +29,7 @@ final class PlaybackEngine:ObservableObject {
             }
             plan=selected;mode=selected.mode;player=candidate
             candidate.allowsExternalPlayback=true
-            if selected.ticks>0 {candidate.seek(to:CMTime(value:selected.ticks,timescale:10_000_000))}
+            if selected.ticks>0 { await candidate.seek(to:CMTime(value:selected.ticks,timescale:10_000_000)) }
             installProgress(for:candidate,plan:selected)
             installObservers(for:candidate,plan:selected)
             try? await store.report(selected,position:Double(selected.ticks)/10_000_000,event:"Start")
@@ -58,7 +58,7 @@ final class PlaybackEngine:ObservableObject {
         stateObservers.append(center.addObserver(forName:AVPlayerItem.didPlayToEndTimeNotification,object:player.currentItem,queue:.main){[weak self] _ in
             Task{try? await self?.store?.report(plan,position:Double(plan.duration)/10_000_000,event:"Stopped");await self?.store?.stopTranscoding(plan)}
         })
-        stateObservers.append(center.addObserver(forName:AVPlayerItem.playbackStalledNotification,object:player.currentItem,queue:.main){[weak self] _ in self?.error="播放暂时停滞：检查网络或 Emby 转码状态。"})
+        stateObservers.append(center.addObserver(forName:AVPlayerItem.playbackStalledNotification,object:player.currentItem,queue:.main){[weak self] _ in Task { @MainActor in self?.error="播放暂时停滞：检查网络或 Emby 转码状态。" }})
         stateObservers.append(center.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:player.currentItem,queue:.main){[weak self] note in
             let failure=(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "AVPlayer 播放失败"
             Task{@MainActor in await self?.retryTranscode(reason:failure)}
