@@ -11,6 +11,7 @@ checks={
  'PlaybackSupport imports AVKit for controller': 'import AVKit' in (root/'NOCTRA/PlaybackSupport.swift').read_text(),
  'Emby media type maps without Swift keyword collision': 'var mediaType: String?' in swift and 'case mediaType = "Type"' in swift and 'var Type:' not in swift,
  'resume seek awaits AVPlayer async API': 'await candidate.seek(to:' in swift,
+ 'SwiftUI labels and catch bindings avoid compiler collisions': 'Button {\n       if page==' in swift and 'LabeledContent("播放器",value:' in swift and 'catch let caught{self.error=caught.localizedDescription}' in swift,
  'Keychain token storage': 'kSecClassGenericPassword' in swift and 'NOCTRA.Emby.Token' in swift,
  'no password in persisted server model': 'struct ServerProfile: Codable' in swift and 'var password' not in swift.split('struct ServerProfile: Codable',1)[1].split('}',1)[0],
  'no automatic connect modal': '.sheet(' not in swift and '.alert(' not in swift and 'fullScreenCover' not in swift,

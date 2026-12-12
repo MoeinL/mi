@@ -313,9 +313,9 @@ struct LaunchExperienceView:View {
      Text(slides[page].0).font(.system(size:37,weight:.light,design:.serif)).id("title\(page)").transition(.move(edge:.trailing).combined(with:.opacity))
      Text(slides[page].1).font(.body).foregroundStyle(.white.opacity(0.62)).id("body\(page)").transition(.opacity)
      HStack { ForEach(0..<slides.count,id:\.self){i in Capsule().fill(i==page ? .white:.white.opacity(0.22)).frame(width:i==page ? 28:8,height:5)}; Spacer() }
-     Button(page==slides.count-1 ? "开始探索":"继续") {
+     Button {
        if page==slides.count-1 { completion() } else { withAnimation(.spring(response:0.55,dampingFraction:0.88)){page += 1} }
-     } label:{HStack{Text(page==slides.count-1 ? "开始探索":"继续").fontWeight(.semibold);Spacer();Image(systemName:"arrow.right")}.padding(16).background(.orange,in:RoundedRectangle(cornerRadius:15)).foregroundStyle(.black)}
+     } label: { HStack{Text(page==slides.count-1 ? "开始探索":"继续").fontWeight(.semibold);Spacer();Image(systemName:"arrow.right")}.padding(16).background(.orange,in:RoundedRectangle(cornerRadius:15)).foregroundStyle(.black) }
    }
  }
  private func playEntrance(){
@@ -431,7 +431,7 @@ struct DetailView:View {
  }
  private func loadEpisodes(_ seasonID:String) async {
    loading=true
-   do {let result=try await store.episodes(seriesID:item.Id,seasonID:seasonID);if selectedSeason==seasonID{episodes=result;error=""}}catch{error=error.localizedDescription}
+   do {let result=try await store.episodes(seriesID:item.Id,seasonID:seasonID);if selectedSeason==seasonID{episodes=result;error=""}}catch let caught{self.error=caught.localizedDescription}
    loading=false
  }
 }
@@ -490,7 +490,7 @@ struct LibraryContentsView:View {
      if !error.isEmpty {Text(error).foregroundStyle(.orange).font(.caption).padding()}
    }.background(Color.noctra).navigationTitle(library.Name).task{if items.isEmpty{await load()}}
  }
- private func load() async {guard !loading else{return};loading=true;do{let batch=try await store.libraryItems(library.Id,start:items.count);let known=Set(items.map(\.Id));items.append(contentsOf:batch.filter{!known.contains($0.Id)});hasMore=batch.count==40;error=""}catch{error=error.localizedDescription};loading=false}
+ private func load() async {guard !loading else{return};loading=true;do{let batch=try await store.libraryItems(library.Id,start:items.count);let known=Set(items.map(\.Id));items.append(contentsOf:batch.filter{!known.contains($0.Id)});hasMore=batch.count==40;error=""}catch let caught{self.error=caught.localizedDescription};loading=false}
 }
 
 struct ServersView:View {
@@ -529,7 +529,7 @@ struct ServersView:View {
 struct SettingsView:View {
  @AppStorage("onboardingDone") private var onboardingDone=true
  var body:some View {NavigationStack{List{
-   Section("播放"){LabeledContent("播放器","AVPlayer / AVKit");LabeledContent("画质协商","Emby PlaybackInfo");LabeledContent("字幕与容器","按 iOS / 服务器支持")}
+   Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
    Section("引导"){Button("下次冷启动重新显示多页引导"){onboardingDone=false};Text("每次冷启动都会播放海报墙入场；开启系统“减弱动态效果”时改为静态淡入。")}
    Section("关于"){Text("NOCTRA · 原生 iOS 客户端");Text("不含 mpv / FFmpeg / 第三方依赖")}
