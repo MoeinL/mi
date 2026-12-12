@@ -43,6 +43,12 @@ checks.update({
  'onboarding uses local-only artwork': 'Image("demo-poster-' in onboarding and not any(x in onboarding for x in ['URLSession','AsyncImage','api_key','URLRequest']),
  'twelve bundled poster images are nonempty': all((root/f'NOCTRA/Assets.xcassets/demo-poster-{i:02}.imageset/poster.jpg').stat().st_size>10000 for i in range(1,13)),
  'onboarding source and assets are target members': 'OnboardingView.swift in Sources' in project and 'PBXResourcesBuildPhase' in project and 'Assets.xcassets in Resources' in project and 'DemoPosterCredits.json in Resources' in project,
+ 'all Discover API requests use Chinese locale': 'URLQueryItem(name: "language", value: "zh-CN")' in (root/'NOCTRA/DiscoverView.swift').read_text(),
+ 'Discover section headers link to three-column all-results screen': 'DDiscoverSeeAllView(title: title, items: items, embyItems: embyItems)' in (root/'NOCTRA/DiscoverView.swift').read_text() and 'GridItem(.flexible(), spacing: 10), count: 3' in (root/'NOCTRA/DiscoverView.swift').read_text(),
+ 'Discover top controls stay in safe-area corners': '.overlay(alignment: .topTrailing)' in (root/'NOCTRA/DiscoverView.swift').read_text() and '.overlay(alignment: .topLeading)' in (root/'NOCTRA/DiscoverView.swift').read_text(),
+ 'Hero fades into white page background': '.white.opacity(0.82)' in (root/'NOCTRA/DiscoverView.swift').read_text() and '.frame(height: 132)' in (root/'NOCTRA/DiscoverView.swift').read_text(),
+ 'TMDB metadata body has uniform horizontal inset': '.padding(.horizontal, 16)' in (root/'NOCTRA/DiscoverView.swift').read_text() and 'frame(maxWidth: .infinity, alignment: .leading)' in (root/'NOCTRA/DiscoverView.swift').read_text(),
+ 'TMDB See All list includes exact dates': 'var exactDate: String { releaseDate.isEmpty ? firstAirDate : releaseDate }' in (root/'NOCTRA/DiscoverView.swift').read_text() and 'Text(item.exactDate.isEmpty ? "日期未公布" : item.exactDate)' in (root/'NOCTRA/DiscoverView.swift').read_text(),
  'deployment target remains iOS16': 'IPHONEOS_DEPLOYMENT_TARGET = 16.0;' in project and '.topBarTrailing' not in swift and '.scrollBounceBehavior' not in onboarding,
 })
 failed=[name for name,ok in checks.items() if not ok]

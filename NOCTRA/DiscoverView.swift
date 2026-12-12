@@ -37,19 +37,19 @@ struct DiscoverDashboardView: View {
         .background(Color.white.ignoresSafeArea())
         .foregroundStyle(Color.black)
         .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
+        }
         .overlay(alignment: .topTrailing) {
             Button { editing = true } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.black).frame(width: 42, height: 42).background(.regularMaterial, in: Circle())
-            }.padding(.top, 54).padding(.trailing, 18).accessibilityLabel("編輯發現頁模組")
-        }
-        .toolbar(.hidden, for: .navigationBar)
+            }.padding(.top, 6).padding(.trailing, 18).accessibilityLabel("編輯發現頁模組")
         }
         .overlay(alignment: .topLeading) {
             Button { Task { await catalog.reload(key: embeddedTMDBKey) } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
                     .frame(width: 42, height: 42).background(.regularMaterial, in: Circle())
-            }.padding(.top, 54).padding(.leading, 18).accessibilityLabel("刷新发现内容")
+            }.padding(.top, 6).padding(.leading, 18).accessibilityLabel("刷新发现内容")
         }
         .task(id: store.active?.id) { await store.loadHome() }
         .task(id: embeddedTMDBKey) { await catalog.load(key: embeddedTMDBKey) }
@@ -106,9 +106,10 @@ struct DiscoverDashboardView: View {
                         HStack(spacing: 5) { ForEach(items.prefix(6).indices, id: \.self) { i in Capsule().fill(i == heroIndex % items.count ? .white : .white.opacity(0.42)).frame(width: i == heroIndex % items.count ? 17 : 5, height: 5) } }
                     }
                 }.font(.caption.weight(.semibold))
-            }.padding(.horizontal, 22).padding(.bottom, 30).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.horizontal, 22).padding(.bottom, 120).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: 510).background(Color(white: 0.18))
+                .overlay(alignment: .bottom) { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.82), location: 0.58), .init(color: .white, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 132).allowsHitTesting(false) }
                 .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
                     guard catalog.trending.count > 1 else { return }
                     withAnimation(.easeInOut(duration: 0.35)) { heroIndex = (heroIndex + 1) % min(6, catalog.trending.count) }
@@ -352,10 +353,23 @@ struct DiscoverDashboardView: View {
     }
     private var neutralArtwork: some View { ZStack { Color(white: 0.91); Image(systemName: "film").font(.title2).foregroundStyle(.gray.opacity(0.65)) } }
     private func heading(_ title: String, subtitle: String) -> some View {
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) { Text(title).font(.title3.weight(.bold)); Text(subtitle).font(.caption).foregroundStyle(.secondary) }
-            Spacer()
+        let items: [DTMDBTitle]
+        let embyItems: [MediaItem]
+        switch title {
+        case "正在觀看": items = []; embyItems = store.resume
+        case "熱門排行": items = catalog.trending; embyItems = []
+        case "動畫片單": items = catalog.animation; embyItems = []
+        case "时下热门剧集": items = sceneCategory == "韓剧" ? catalog.korean : sceneCategory == "日剧" ? catalog.japanese : sceneCategory == "短剧" ? catalog.shortForm : catalog.series; embyItems = []
+        case "流媒体 Top 10", "播出平台": items = Array(Set(catalog.providerTitles.values.flatMap { $0 }.map(\.id))).compactMap { id in catalog.providerTitles.values.flatMap { $0 }.first(where: { $0.id == id }) }; embyItems = []
+        default: items = catalog.trending; embyItems = []
         }
+        return NavigationLink { DDiscoverSeeAllView(title: title, items: items, embyItems: embyItems) } label: {
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) { Text(title).font(.title3.weight(.bold)); Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.trailing, 2)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
     private func emptyHint(_ text: String) -> some View {
         HStack(spacing: 9) { Image(systemName: "info.circle").foregroundStyle(.secondary); Text(text).font(.caption).foregroundStyle(.secondary) }.padding(.vertical, 8)
@@ -451,10 +465,11 @@ private struct DTMDBMetadataDetail: View {
                 Text(item.overview.isEmpty ? "TMDB 尚未提供简介。" : item.overview).font(.body).foregroundStyle(.primary)
                 Text("播放需另行匹配已连接 Emby 媒体库中的影片或影集；此页面仅展示 TMDB 元数据，不提供网络片源。")
                     .font(.footnote).foregroundStyle(.secondary)
-            }.padding(.bottom, 24)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .background(Color.white)
+        .frame(maxWidth: .infinity).background(Color.white)
         .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .task { await loadLogo() }
     }
     @MainActor private func loadLogo() async {
@@ -464,7 +479,7 @@ private struct DTMDBMetadataDetail: View {
         defer { isLoadingLogo = false }
         let type = item.mediaType == "tv" ? "tv" : "movie"
         guard var components = URLComponents(string: "https://api.themoviedb.org/3/\(type)/\(item.id)/images") else { return }
-        components.queryItems = [URLQueryItem(name: "api_key", value: key)]
+        components.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: "zh-CN"), URLQueryItem(name: "include_image_language", value: "zh,en,null")]
         guard let url = components.url else { return }
         var request = URLRequest(url: url); request.timeoutInterval = 12
         guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
@@ -485,12 +500,13 @@ private struct DTMDBTitle: Decodable, Identifiable {
     let firstAirDate: String
     var mediaType: String
     let genreIDs: [Int]
-    var year: String { let date = releaseDate.isEmpty ? firstAirDate : releaseDate; return String(date.prefix(4)).isEmpty ? "—" : String(date.prefix(4)) }
-    enum CodingKeys: String, CodingKey { case id, title, name, overview, posterPath = "poster_path", backdropPath = "backdrop_path", voteAverage = "vote_average", releaseDate = "release_date", firstAirDate = "first_air_date", mediaType = "media_type", genreIDs = "genre_ids" }
+    var exactDate: String { releaseDate.isEmpty ? firstAirDate : releaseDate }
+    var year: String { exactDate.isEmpty ? "—" : String(exactDate.prefix(4)) }
+    enum CodingKeys: String, CodingKey { case id, title, name, originalTitle = "original_title", originalName = "original_name", overview, posterPath = "poster_path", backdropPath = "backdrop_path", voteAverage = "vote_average", releaseDate = "release_date", firstAirDate = "first_air_date", mediaType = "media_type", genreIDs = "genre_ids" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decode(Int.self, forKey: .id)) ?? 0
-        title = (try? c.decode(String.self, forKey: .title)) ?? (try? c.decode(String.self, forKey: .name)) ?? "未命名"
+        title = (try? c.decode(String.self, forKey: .title)) ?? (try? c.decode(String.self, forKey: .name)) ?? (try? c.decode(String.self, forKey: .originalTitle)) ?? (try? c.decode(String.self, forKey: .originalName)) ?? "未命名"
         overview = (try? c.decode(String.self, forKey: .overview)) ?? ""
         posterPath = try? c.decodeIfPresent(String.self, forKey: .posterPath)
         backdropPath = try? c.decodeIfPresent(String.self, forKey: .backdropPath)
@@ -572,7 +588,7 @@ private struct DTMDBProvider: Decodable, Identifiable {
     }
     private func request<T: Decodable>(_ endpoint: String, key: String, extra: [String: String] = [:], type: T.Type) async -> T? {
         guard var components = URLComponents(string: "https://api.themoviedb.org/3/\(endpoint)") else { return nil }
-        components.queryItems = [URLQueryItem(name: "api_key", value: key)] + extra.map { URLQueryItem(name: $0.key, value: $0.value) }
+        components.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: "zh-CN")] + extra.filter { $0.key != "language" }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = components.url else { return nil }
         do {
             var request = URLRequest(url: url); request.timeoutInterval = 18
@@ -580,5 +596,73 @@ private struct DTMDBProvider: Decodable, Identifiable {
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return try JSONDecoder().decode(T.self, from: data)
         } catch { return nil }
+    }
+}
+
+
+private struct DDiscoverSeeAllView: View {
+    let title: String
+    let items: [DTMDBTitle]
+    let embyItems: [MediaItem]
+    @EnvironmentObject private var store: AppStore
+    @State private var sortMode = 0
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    private var sortedItems: [DTMDBTitle] {
+        switch sortMode {
+        case 1: return items.sorted { $0.voteAverage > $1.voteAverage }
+        case 2: return items.sorted { $0.exactDate > $1.exactDate }
+        default: return items
+        }
+    }
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, alignment: .center, spacing: 17) {
+                if !sortedItems.isEmpty {
+                    ForEach(sortedItems) { item in
+                        NavigationLink { DTMDBMetadataDetail(item: item) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                AsyncImage(url: imageURL(item.posterPath ?? item.backdropPath)) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else { Rectangle().fill(Color.gray.opacity(0.12)).overlay(Image(systemName: "film").foregroundStyle(.gray)) }
+                                }.frame(maxWidth: .infinity).aspectRatio(2/3, contentMode: .fit).clipped().clipShape(RoundedRectangle(cornerRadius: 10))
+                                Text(item.title).font(.caption.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(item.exactDate.isEmpty ? "日期未公布" : item.exactDate).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                } else if !embyItems.isEmpty {
+                    ForEach(embyItems) { item in
+                        NavigationLink { DetailView(item: item) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                AuthenticatedPoster(item: item).environmentObject(store).frame(maxWidth: .infinity).aspectRatio(2/3, contentMode: .fit).clipped().clipShape(RoundedRectangle(cornerRadius: 10))
+                                Text(item.Name).font(.caption.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(item.ProductionYear.map { String($0) } ?? "日期未公布").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 28)
+            if sortedItems.isEmpty && embyItems.isEmpty {
+                VStack(spacing: 10) { Image(systemName: "film").font(.largeTitle).foregroundStyle(.secondary); Text("暂無片單").font(.headline); Text("此栏目完整列表目前没有可显示内容。已连接 Emby 后可在續看栏目查看进度。").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    .frame(maxWidth: .infinity).padding(.top, 70)
+            }
+        }
+        .frame(maxWidth: .infinity).background(Color.white)
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    Button("依热度排序") { sortMode = 0 }
+                    Button("依评分排序") { sortMode = 1 }
+                    Button("依日期排序") { sortMode = 2 }
+                } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("列表选项")
+            }
+        }
+    }
+    private func imageURL(_ path: String?) -> URL? {
+        guard let path else { return nil }
+        return URL(string: "https://image.tmdb.org/t/p/w500\(path)")
     }
 }
