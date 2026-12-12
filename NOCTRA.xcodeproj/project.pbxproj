@@ -12,7 +12,7 @@
   A10000000000000000000006 /* NOCTRA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NOCTRA.app; sourceTree = BUILT_PRODUCTS_DIR; };
   A10000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000D, A1000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   A10000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000F, A10000000000000000000010,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-  A10000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000011, A10000000000000000000012,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A10000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000D, A1000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   A1000000000000000000000A /* NOCTRA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NOCTRA.swift; sourceTree = "<group>"; };
   A1000000000000000000000A1 /* PlaybackSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSupport.swift; sourceTree = "<group>"; };
   A1000000000000000000000A2 /* NativeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeViews.swift; sourceTree = "<group>"; };
