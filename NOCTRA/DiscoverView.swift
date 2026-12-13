@@ -589,88 +589,977 @@ private struct DTMDBLogoResponse: Decodable {
     let logos: [Logo]
 }
 
+private enum DDetailEmbyState {
+    case idle
+    case loading
+    case movie(MediaItem)
+    case series(MediaItem)
+    case unavailable
+}
+
+private struct DDetailQualityGroup: Identifiable {
+    let title: String
+    let sources: [PlaybackResponse.Source]
+    var id: String { title }
+}
+
+private struct DDetailCredit: Identifiable {
+    let id: String
+    let name: String
+    let role: String
+    let profile: String?
+}
+
+private enum DDetailFormat {
+    static func chineseDate(_ raw: String) -> String {
+        guard raw.count >= 10 else { return raw }
+        let parts = raw.prefix(10).split(separator: "-")
+        guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return raw }
+        return "\(year) 年 \(month) 月 \(day) 日"
+    }
+    static func runtime(_ minutes: Int) -> String {
+        guard minutes > 0 else { return "" }
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let rest = minutes % 60
+            return rest == 0 ? "\(hours) 小時" : "\(hours) 小時 \(rest) 分鐘"
+        }
+        return "\(minutes) 分鐘"
+    }
+    static func size(_ bytes: Int64) -> String {
+        if bytes >= 1_073_741_824 { return String(format: "%.2f GB", Double(bytes) / 1_073_741_824) }
+        return String(format: "%.0f MB", Double(bytes) / 1_048_576)
+    }
+    static func bitrate(_ value: Int64) -> String { String(format: "%.2f Mbps", Double(value) / 1_000_000) }
+    static func country(_ code: String) -> String {
+        let table: [String: String] = ["US": "美國", "GB": "英國", "CA": "加拿大", "AU": "澳洲", "CN": "中國", "HK": "香港", "TW": "台灣", "JP": "日本", "KR": "韓國", "FR": "法國", "DE": "德國", "ES": "西班牙", "IT": "義大利", "AR": "阿根廷", "MX": "墨西哥", "BR": "巴西", "IN": "印度", "TH": "泰國", "RU": "俄羅斯", "NZ": "紐西蘭", "SE": "瑞典", "DK": "丹麥", "NO": "挪威", "NL": "荷蘭", "IE": "愛爾蘭", "PL": "波蘭", "TR": "土耳其", "SG": "新加坡", "MY": "馬來西亞"]
+        return table[code.uppercased()] ?? code.uppercased()
+    }
+    static func language(_ code: String?) -> String {
+        guard let code, !code.isEmpty else { return "—" }
+        let table: [String: String] = ["eng": "English", "en": "English", "spa": "Spanish", "es": "Spanish", "zho": "Chinese", "chi": "Chinese", "zh": "Chinese", "jpn": "Japanese", "ja": "Japanese", "kor": "Korean", "ko": "Korean", "fra": "French", "fre": "French", "fr": "French", "deu": "German", "ger": "German", "de": "German", "ita": "Italian", "it": "Italian", "por": "Portuguese", "pt": "Portuguese", "rus": "Russian", "ru": "Russian", "hin": "Hindi", "hi": "Hindi", "ara": "Arabic", "ar": "Arabic", "tha": "Thai", "th": "Thai", "und": "未標註"]
+        return table[code.lowercased()] ?? code.uppercased()
+    }
+}
+
 private struct DTMDBMetadataDetail: View {
     let item: DTMDBTitle
     @EnvironmentObject private var store: AppStore
+    @State private var detail: DTMDBDetail?
     @State private var logoURL: URL?
-    @State private var isLoadingLogo = false
-    @State private var matchedEmby: MediaItem?
-    @State private var checkedEmby = false
-    private var mediaLabel: String { item.mediaType == "tv" ? "影集" : "电影" }
+    @State private var overviewExpanded = false
+    @State private var embyState: DDetailEmbyState = .idle
+    @State private var seasons: [MediaItem] = []
+    @State private var episodes: [MediaItem] = []
+    @State private var selectedSeasonID = ""
+    @State private var sources: [PlaybackResponse.Source] = []
+    @State private var loadingSources = false
+    @State private var selectedQuality = 0
+    @State private var showMediaInfo = false
+    @State private var inWatchlist = false
+    @State private var liked = false
+
+    private var typePath: String { item.mediaType == "tv" ? "tv" : "movie" }
+    private var displayTitle: String { detail?.displayTitle ?? item.title }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ZStack(alignment: .bottomLeading) {
-                    Color.clear
-                        .frame(height: 250)
-                        .overlay {
-                            if let path = item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
-                                DCachedImage(url: url, contentMode: .fill) { Color(white: 0.14) }
-                            } else { Color(white: 0.14) }
-                        }
-                        .clipped()
-                    LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .center, endPoint: .bottom)
-                    if let logoURL {
-                        DCachedImage(url: logoURL, contentMode: .fit) {
-                            Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white)
-                        }.frame(maxWidth: 260, maxHeight: 85).padding(18)
-                    } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white).padding(18) }
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        Text(mediaLabel); Text("·"); Text(item.year == "—" ? "日期未公布" : item.year)
-                        if item.voteAverage > 0 { Text("·"); Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill").foregroundStyle(.orange) }
-                    }.font(.subheadline).foregroundStyle(.secondary)
-                    if let matched = matchedEmby {
-                        NavigationLink { DetailView(item: matched) } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "play.fill")
-                                Text(item.mediaType == "tv" ? "在 Emby 中查看剧集并播放" : "在 Emby 中立即播放")
-                                    .fontWeight(.semibold)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .foregroundStyle(.white)
-                            .background(Color.blue, in: RoundedRectangle(cornerRadius: 12))
-                        }.buttonStyle(.plain)
-                    } else if store.active == nil {
-                        Text("连接 Emby 服务器后，将自动匹配库内影片并显示播放按钮").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                    } else if checkedEmby {
-                        Text("当前已连 Emby 媒体库暂无此片（TMDB ID: \(item.id)）").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    } else {
-                        Text("正在匹配 Emby 媒体库…").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(item.overview.isEmpty ? "TMDB 尚未提供简介。" : item.overview).font(.body).foregroundStyle(.primary)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                hero
+                actionBar.padding(.horizontal, 18).padding(.top, 2)
+                overviewBlock.padding(.horizontal, 18).padding(.top, 16)
+                embyBlock.padding(.horizontal, 18).padding(.top, 20)
+                tmdbSections
+                Color.clear.frame(height: 36)
             }
         }
-        .frame(maxWidth: .infinity).background(Color.white)
-        .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
+        .background(Color.white)
+        .ignoresSafeArea(edges: .top)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .task(id: item.id) {
-            async let logoTask: Void = loadLogo()
-            if store.active != nil {
-                matchedEmby = await store.findByTMDB(item.id, mediaType: item.mediaType)
-                checkedEmby = true
-            }
-            _ = await logoTask
+            loadFlags()
+            await loadDetail()
+            await loadEmby()
         }
     }
-    @MainActor private func loadLogo() async {
-        let key = TMDBKeyVault.read()
-        guard !isLoadingLogo, !key.isEmpty else { return }
-        isLoadingLogo = true
-        defer { isLoadingLogo = false }
-        let type = item.mediaType == "tv" ? "tv" : "movie"
-        guard var components = URLComponents(string: "https://api.themoviedb.org/3/\(type)/\(item.id)/images") else { return }
-        components.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: "zh-CN"), URLQueryItem(name: "include_image_language", value: "zh,en,null")]
-        guard let url = components.url else { return }
-        var request = URLRequest(url: url); request.timeoutInterval = 12
-        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
-              let result = try? JSONDecoder().decode(DTMDBLogoResponse.self, from: data),
-              let path = result.logos.first?.filePath else { return }
-        logoURL = URL(string: "https://image.tmdb.org/t/p/w500\(path)")
+
+    // MARK: Hero
+
+    private var hero: some View {
+        ZStack(alignment: .bottom) {
+            Color(white: 0.12)
+                .frame(height: 330)
+                .overlay {
+                    if let path = detail?.backdropPath ?? item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
+                        DCachedImage(url: url, contentMode: .fill) { Color(white: 0.16) }
+                    }
+                }
+                .clipped()
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.30), location: 0),
+                .init(color: .black.opacity(0.04), location: 0.34),
+                .init(color: .white.opacity(0.55), location: 0.80),
+                .init(color: .white, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 9) {
+                logoView
+                    .frame(maxWidth: 300, maxHeight: 96)
+                if !metaLine.isEmpty {
+                    Text(metaLine).font(.caption.weight(.medium)).foregroundStyle(.black.opacity(0.62)).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 12)
+        }
+        .frame(height: 330)
     }
+
+    @ViewBuilder private var logoView: some View {
+        if let logoURL {
+            DCachedImage(url: logoURL, contentMode: .fit) {
+                Text(displayTitle).font(.system(size: 28, weight: .heavy)).multilineTextAlignment(.center).foregroundStyle(.black)
+            }
+            .shadow(color: .black.opacity(0.22), radius: 7, y: 2)
+        } else {
+            Text(displayTitle)
+                .font(.system(size: 28, weight: .heavy))
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+                .foregroundStyle(.black)
+                .shadow(color: .white.opacity(0.65), radius: 8)
+        }
+    }
+
+    private var metaLine: String {
+        var parts: [String] = []
+        let rawDate = detail?.releaseDate ?? detail?.firstAirDate ?? item.exactDate
+        let date = DDetailFormat.chineseDate(rawDate)
+        if !date.isEmpty { parts.append(date) }
+        if let country = detail?.productionCountries?.first?.name, !country.isEmpty {
+            parts.append(country)
+        } else if let code = detail?.originCountry?.first, !code.isEmpty {
+            parts.append(DDetailFormat.country(code))
+        }
+        if typePath == "tv" {
+            if let count = detail?.numberOfEpisodes, count > 0 { parts.append("\(count) 集") }
+            else if !episodes.isEmpty { parts.append("\(episodes.count) 集") }
+        } else if let minutes = detail?.runtime, minutes > 0 {
+            parts.append(DDetailFormat.runtime(minutes))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Action bar
+
+    private var actionBar: some View {
+        HStack(spacing: 9) {
+            primaryAction
+            HStack(spacing: 20) {
+                Button { toggleWatchlist() } label: {
+                    Image(systemName: inWatchlist ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.black)
+                        .frame(width: 30, height: 34)
+                }
+                .buttonStyle(.plain)
+                Button { toggleLike() } label: {
+                    Image(systemName: liked ? "heart.fill" : "heart")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(liked ? Color(red: 0.92, green: 0.26, blue: 0.36) : .black)
+                        .frame(width: 30, height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(width: 118, height: 58)
+            .background(Color.white, in: Capsule())
+            .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 1))
+            .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+            menuButton
+        }
+    }
+
+    @ViewBuilder private var primaryAction: some View {
+        switch embyState {
+        case .loading:
+            HStack(spacing: 9) {
+                ProgressView().tint(.black.opacity(0.6))
+                Text("正在載入").font(.headline).foregroundStyle(.black.opacity(0.62))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 58)
+            .background(Color.white, in: Capsule())
+            .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 1))
+            .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+        case .movie(let match):
+            NavigationLink { DetailView(item: match) } label: { playLabel(nil) }
+                .buttonStyle(.plain)
+        case .series(let match):
+            NavigationLink { DetailView(item: match) } label: { playLabel(playSubtitle) }
+                .buttonStyle(.plain)
+        default:
+            Text("未載入相關資源")
+                .font(.headline)
+                .foregroundStyle(.black.opacity(0.28))
+                .frame(maxWidth: .infinity)
+                .frame(height: 58)
+                .background(Color.white, in: Capsule())
+                .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 1))
+                .shadow(color: .black.opacity(0.05), radius: 10, y: 3)
+        }
+    }
+
+    private func playLabel(_ subtitle: String?) -> some View {
+        HStack(spacing: 10) {
+            Spacer(minLength: 0)
+            Image(systemName: "play.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(.black)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("播放").font(.headline).foregroundStyle(.black)
+                if let subtitle {
+                    Text(subtitle).font(.caption2.weight(.semibold)).foregroundStyle(.black.opacity(0.55))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 58)
+        .background(Color.white, in: Capsule())
+        .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 1))
+        .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+    }
+
+    private var menuButton: some View {
+        Menu {
+            Button { toggleWatchlist() } label: {
+                Label(inWatchlist ? "從待看清單移除" : "添加到待看", systemImage: inWatchlist ? "bookmark.slash" : "bookmark")
+            }
+            if let url = URL(string: "https://www.themoviedb.org/\(typePath)/\(item.id)") {
+                Link(destination: url) { Label("在 TMDB 查看", systemImage: "safari") }
+                ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(width: 58, height: 58)
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(Color.black.opacity(0.06), lineWidth: 1))
+                .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+        }
+    }
+
+    // MARK: Overview and ratings
+
+    private var overviewBlock: some View {
+        VStack(spacing: 10) {
+            Text(overviewText)
+                .font(.subheadline)
+                .lineSpacing(4)
+                .foregroundStyle(.black.opacity(0.78))
+                .lineLimit(overviewExpanded ? nil : 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { overviewExpanded.toggle() } }
+            HStack(spacing: 16) {
+                HStack(spacing: 4) {
+                    Text("TMDB")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.05, green: 0.72, blue: 0.54), in: RoundedRectangle(cornerRadius: 3))
+                    Text(String(format: "%.1f", rating)).font(.caption.weight(.bold)).foregroundStyle(.black.opacity(0.82))
+                }
+                if let community = matchedItem?.CommunityRating, community > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(Color(red: 0.86, green: 0.19, blue: 0.37))
+                        Text(String(format: "%.1f", community)).font(.caption.weight(.bold)).foregroundStyle(.black.opacity(0.82))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var overviewText: String {
+        if let text = detail?.overview, !text.isEmpty { return text }
+        return item.overview.isEmpty ? "TMDB 尚未提供簡介。" : item.overview
+    }
+
+    private var rating: Double { detail?.voteAverage ?? item.voteAverage }
+
+    // MARK: Emby block
+
+    @ViewBuilder private var embyBlock: some View {
+        switch embyState {
+        case .idle, .loading:
+            EmptyView()
+        case .series(let series):
+            seriesResources(series)
+        case .movie(let match):
+            movieResources(match)
+        case .unavailable:
+            emptyState
+        }
+    }
+
+    @ViewBuilder private func seriesResources(_ series: MediaItem) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !seasons.isEmpty {
+                seasonMenu
+            }
+            if !episodes.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(episodes) { episode in
+                            NavigationLink { DetailView(item: episode) } label: {
+                                episodeCard(episode)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if loadingSources {
+                HStack(spacing: 8) {
+                    Text("播放資源：").font(.subheadline.weight(.bold))
+                    ProgressView()
+                }
+            } else if let source = selectedSource {
+                qualityRow
+                resourceCard(source)
+                mediaInfoSection(source)
+            } else {
+                emptyState
+            }
+        }
+    }
+
+    @ViewBuilder private func movieResources(_ match: MediaItem) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if loadingSources {
+                HStack(spacing: 8) {
+                    Text("播放資源：").font(.subheadline.weight(.bold))
+                    ProgressView()
+                }
+            } else if let source = selectedSource {
+                qualityRow
+                resourceCard(source)
+                mediaInfoSection(source)
+            } else {
+                emptyState
+            }
+        }
+    }
+
+    private var seasonMenu: some View {
+        HStack {
+            Menu {
+                ForEach(Array(seasons.enumerated()), id: \.element.Id) { index, season in
+                    Button("第 \(index + 1) 季") { selectSeason(season) }
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    Text(currentSeasonLabel).font(.title3.weight(.bold)).foregroundStyle(.black)
+                    Image(systemName: "chevron.down").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+                }
+            }
+            Spacer()
+        }
+    }
+
+    private func episodeCard(_ episode: MediaItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            DCachedImage(url: store.publicImageURL(episode, width: 640), contentMode: .fill) {
+                Color(white: 0.9).overlay(Image(systemName: "photo").font(.title3).foregroundStyle(.gray))
+            }
+            .frame(width: 210, height: 118)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.9), lineWidth: 1))
+            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            if !episodeDate(episode).isEmpty {
+                Text(episodeDate(episode)).font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 7) {
+                Text("第 \(episode.IndexNumber ?? 0) 集").font(.caption.weight(.semibold)).foregroundStyle(.black.opacity(0.8))
+                let minutes = episodeMinutes(episode)
+                if minutes > 0 {
+                    Text("\(minutes) 分鐘").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Text(episode.Name).font(.subheadline.weight(.semibold)).lineLimit(1)
+            if let overview = episode.Overview, !overview.isEmpty {
+                Text(overview).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .frame(width: 210, alignment: .leading)
+    }
+
+    private var qualityRow: some View {
+        HStack(spacing: 6) {
+            Text("播放資源：").font(.subheadline.weight(.bold))
+            ForEach(Array(qualityGroups.enumerated()), id: \.element.id) { index, group in
+                Button {
+                    selectedQuality = index
+                    showMediaInfo = false
+                } label: {
+                    Text(group.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selectedQuality == index ? Color.black : Color.black.opacity(0.28))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(selectedQuality == index ? Color.white : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(selectedQuality == index ? Color.black.opacity(0.04) : Color.clear, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func resourceCard(_ source: PlaybackResponse.Source) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 5) {
+                Text(sourceTitle(source)).font(.headline.weight(.bold)).lineLimit(1)
+                if sources.count > 1 {
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(.black.opacity(0.55))
+                }
+            }
+            if let size = source.Size, size > 0 {
+                HStack(spacing: 16) {
+                    Label(DDetailFormat.size(size), systemImage: "internaldrive")
+                        .font(.caption).foregroundStyle(.black.opacity(0.68))
+                    if let bitrate = source.BitRate, bitrate > 0 {
+                        Label(DDetailFormat.bitrate(Int64(bitrate)), systemImage: "waveform")
+                            .font(.caption).foregroundStyle(.black.opacity(0.68))
+                    }
+                }
+            } else if let container = source.Container, !container.isEmpty {
+                Text(container.uppercased()).font(.caption).foregroundStyle(.black.opacity(0.55))
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "externaldrive.connected.to.line.below").font(.caption).foregroundStyle(.black.opacity(0.65))
+                Text(store.active?.name ?? "Emby").font(.caption.weight(.medium)).foregroundStyle(.black.opacity(0.7)).lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Color(red: 0.16, green: 0.72, blue: 0.34))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.black.opacity(0.05), lineWidth: 1))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+    }
+
+    private func mediaInfoSection(_ source: PlaybackResponse.Source) -> some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showMediaInfo.toggle() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: showMediaInfo ? "chevron.up.circle" : "chevron.down.circle").font(.system(size: 14))
+                    Text(showMediaInfo ? "收起" : "展開媒體資訊").font(.caption.weight(.medium))
+                }
+                .foregroundStyle(.black.opacity(0.7))
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            if showMediaInfo {
+                HStack(alignment: .top, spacing: 10) {
+                    infoCard(title: "影片", icon: "film", rows: videoRows(source))
+                    infoCard(title: "音頻", icon: "music.note", rows: audioRows(source))
+                }
+            }
+        }
+    }
+
+    private func infoCard(title: String, icon: String, rows: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(.black.opacity(0.85))
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 6) {
+                    Text(row.0).font(.system(size: 11)).foregroundStyle(.black.opacity(0.45)).frame(width: 50, alignment: .leading)
+                    Text(row.1).font(.system(size: 11)).foregroundStyle(.black.opacity(0.82)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.05), lineWidth: 1))
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.24)).frame(width: 78, height: 58)
+                RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.14)).frame(width: 60, height: 38)
+                Image(systemName: "play.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.75))
+            }
+            Text("暫無可用資源").font(.headline).padding(.top, 6)
+            Button { toggleWatchlist() } label: {
+                Text(inWatchlist ? "已在待看" : "添加到待看")
+                    .font(.subheadline)
+                    .foregroundStyle(.black.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+    }
+
+    // MARK: TMDB enrichment
+
+    @ViewBuilder private var tmdbSections: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            if !creditEntries.isEmpty { creditsSection }
+            if !genreNames.isEmpty { genreSection }
+            if !backdropPaths.isEmpty { backdropSection }
+            if !similarTitles.isEmpty { similarSection }
+        }
+        .padding(.top, 26)
+    }
+
+    private var creditsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("演職員").font(.title3.weight(.bold)).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(creditEntries) { person in
+                        VStack(spacing: 6) {
+                            DCachedImage(url: profileURL(person.profile), contentMode: .fill) {
+                                Color(white: 0.9).overlay(Image(systemName: "person.fill").font(.title3).foregroundStyle(.gray))
+                            }
+                            .frame(width: 66, height: 66)
+                            .clipShape(Circle())
+                            Text(person.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).frame(width: 76)
+                            if !person.role.isEmpty {
+                                Text(person.role).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).frame(width: 76)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var genreSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("分類").font(.title3.weight(.bold)).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(genreNames, id: \.self) { name in
+                        Text(name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.black.opacity(0.82))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color(white: 0.96), in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var backdropSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("劇照").font(.title3.weight(.bold)).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(backdropPaths.enumerated()), id: \.offset) { _, path in
+                        DCachedImage(url: URL(string: "https://image.tmdb.org/t/p/w780\(path)"), contentMode: .fill) {
+                            Color(white: 0.9)
+                        }
+                        .frame(width: 262, height: 148)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var similarSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("相似作品").font(.title3.weight(.bold)).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(similarTitles) { similar in
+                        NavigationLink { DTMDBMetadataDetail(item: similar) } label: {
+                            similarCard(similar)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private func similarCard(_ similar: DTMDBTitle) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            DCachedImage(url: URL(string: "https://image.tmdb.org/t/p/w500\(similar.backdropPath ?? similar.posterPath ?? "")"), contentMode: .fill) {
+                Color(white: 0.9)
+            }
+            .frame(width: 132, height: 84)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(similar.title).font(.subheadline.weight(.bold)).lineLimit(2).foregroundStyle(.black)
+                HStack(spacing: 6) {
+                    if similar.voteAverage > 0 {
+                        Label(String(format: "%.1f", similar.voteAverage), systemImage: "star.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color(red: 0.85, green: 0.62, blue: 0.10))
+                    }
+                    Text(similar.exactDate.isEmpty ? "日期未公布" : similar.exactDate)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if !similar.overview.isEmpty {
+                    Text(similar.overview).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            .frame(width: 186, alignment: .leading)
+        }
+        .frame(width: 330, alignment: .leading)
+    }
+
+    // MARK: Derived data
+
+    private var matchedItem: MediaItem? {
+        switch embyState {
+        case .movie(let match): return match
+        case .series(let match): return match
+        default: return nil
+        }
+    }
+
+    private var seriesItem: MediaItem? {
+        if case let .series(series) = embyState { return series }
+        return nil
+    }
+
+    private var playSubtitle: String {
+        let number = episodes.first?.IndexNumber ?? 1
+        return "\(currentSeasonLabel) · \(number) 集"
+    }
+
+    private var currentSeasonLabel: String {
+        if let index = seasons.firstIndex(where: { $0.Id == selectedSeasonID }) {
+            return "第 \(index + 1) 季"
+        }
+        return "第 1 季"
+    }
+
+    private var qualityGroups: [DDetailQualityGroup] {
+        var fourK: [PlaybackResponse.Source] = []
+        var fullHD: [PlaybackResponse.Source] = []
+        var other: [PlaybackResponse.Source] = []
+        for source in sources {
+            let height = videoStream(source)?.Height ?? 0
+            if height >= 1800 { fourK.append(source) }
+            else if height >= 900 { fullHD.append(source) }
+            else { other.append(source) }
+        }
+        var groups: [DDetailQualityGroup] = []
+        if !fourK.isEmpty { groups.append(DDetailQualityGroup(title: "4K", sources: fourK)) }
+        if !fullHD.isEmpty { groups.append(DDetailQualityGroup(title: "1080P", sources: fullHD)) }
+        if !other.isEmpty { groups.append(DDetailQualityGroup(title: "其他", sources: other)) }
+        return groups
+    }
+
+    private var selectedSource: PlaybackResponse.Source? {
+        let groups = qualityGroups
+        if groups.indices.contains(selectedQuality), let first = groups[selectedQuality].sources.first { return first }
+        return sources.first
+    }
+
+    private var creditEntries: [DDetailCredit] {
+        guard let credits = detail?.credits else { return [] }
+        var entries: [DDetailCredit] = []
+        if let director = credits.crew?.first(where: { ($0.job ?? "") == "Director" }) {
+            entries.append(DDetailCredit(id: "crew-\(director.id)", name: director.name ?? "", role: "導演", profile: director.profilePath))
+        }
+        for person in (credits.cast ?? []).prefix(12) {
+            entries.append(DDetailCredit(id: "cast-\(person.id)", name: person.name ?? "", role: person.character ?? "", profile: person.profilePath))
+        }
+        return entries.filter { !$0.name.isEmpty }
+    }
+
+    private var genreNames: [String] {
+        if let names = detail?.genres?.compactMap({ $0.name }), !names.isEmpty { return names }
+        return item.genreIDs.compactMap { DDiscoverCatalog.genreNames[$0] }
+    }
+
+    private var backdropPaths: [String] {
+        let paths = (detail?.images?.backdrops ?? []).compactMap { $0.filePath }
+        return Array(paths.prefix(10))
+    }
+
+    private var similarTitles: [DTMDBTitle] {
+        var list = detail?.recommendations?.results ?? []
+        for index in list.indices { list[index].mediaType = typePath }
+        return Array(list.filter { $0.id > 0 }.prefix(12))
+    }
+
+    private func profileURL(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty else { return nil }
+        return URL(string: "https://image.tmdb.org/t/p/w185\(path)")
+    }
+
+    private func episodeDate(_ episode: MediaItem) -> String {
+        guard let raw = episode.PremiereDate, raw.count >= 10 else { return "" }
+        return String(raw.prefix(10))
+    }
+
+    private func episodeMinutes(_ episode: MediaItem) -> Int {
+        Int((episode.RunTimeTicks ?? 0) / 600_000_000)
+    }
+
+    private func videoStream(_ source: PlaybackResponse.Source) -> PlaybackResponse.MediaStream? {
+        source.MediaStreams?.first(where: { ($0.StreamType ?? "").lowercased() == "video" })
+    }
+
+    private func audioStream(_ source: PlaybackResponse.Source) -> PlaybackResponse.MediaStream? {
+        source.MediaStreams?.first(where: { ($0.StreamType ?? "").lowercased() == "audio" })
+    }
+
+    private func sourceTitle(_ source: PlaybackResponse.Source) -> String {
+        if let video = videoStream(source) {
+            let range = (video.VideoRange ?? "").lowercased()
+            if range.contains("dolby") { return "Dolby Vision" }
+            if let title = video.DisplayTitle, !title.isEmpty { return title }
+            if let codec = video.Codec, !codec.isEmpty { return codec.uppercased() }
+        }
+        if let container = source.Container, container.lowercased() == "strm" { return "文件" }
+        if let name = source.Name, !name.isEmpty { return name }
+        return "文件"
+    }
+
+    private func videoRows(_ source: PlaybackResponse.Source) -> [(String, String)] {
+        var rows: [(String, String)] = []
+        let video = videoStream(source)
+        if let title = video?.DisplayTitle, !title.isEmpty { rows.append(("標題", title)) }
+        if let width = video?.Width, let height = video?.Height, width > 0, height > 0 {
+            rows.append(("分辨率", "\(width)x\(height)"))
+        }
+        if let range = video?.VideoRange, !range.isEmpty { rows.append(("色彩範圍", range)) }
+        if let size = source.Size, size > 0 { rows.append(("檔案大小", DDetailFormat.size(size))) }
+        if let bitrate = video?.BitRate ?? source.BitRate, bitrate > 0 {
+            rows.append(("碼率", DDetailFormat.bitrate(Int64(bitrate))))
+        }
+        if let frameRate = video?.FrameRate, frameRate > 0 {
+            rows.append(("幀率", String(format: "%.1f", frameRate)))
+        }
+        if let codec = video?.Codec, !codec.isEmpty { rows.append(("編碼", codec.uppercased())) }
+        if let profile = video?.Profile, !profile.isEmpty { rows.append(("配置", profile)) }
+        if video != nil {
+            let primaries = video?.ColorPrimaries ?? ""
+            rows.append(("基色", primaries.isEmpty ? "無" : primaries))
+            let space = video?.ColorSpace ?? ""
+            rows.append(("色彩空間", space.isEmpty ? "無" : space))
+            if let depth = video?.BitDepth, depth > 0 { rows.append(("深度", "\(depth)")) }
+        }
+        if let container = source.Container, !container.isEmpty { rows.append(("容器", container.uppercased())) }
+        return rows
+    }
+
+    private func audioRows(_ source: PlaybackResponse.Source) -> [(String, String)] {
+        var rows: [(String, String)] = []
+        let audio = audioStream(source)
+        if let title = audio?.DisplayTitle, !title.isEmpty { rows.append(("標題", title)) }
+        rows.append(("語言", DDetailFormat.language(audio?.Language)))
+        if let codec = audio?.Codec, !codec.isEmpty { rows.append(("編碼", codec.uppercased())) }
+        if let channels = audio?.Channels, channels > 0 { rows.append(("聲道數", "\(channels)")) }
+        if let layout = audio?.ChannelLayout, !layout.isEmpty { rows.append(("聲道佈局", layout)) }
+        if let profile = audio?.Profile, !profile.isEmpty { rows.append(("配置", profile)) }
+        if let sampleRate = audio?.SampleRate, sampleRate > 0 { rows.append(("採樣率", "\(sampleRate)")) }
+        return rows
+    }
+
+    // MARK: Loading
+
+    @MainActor private func loadDetail() async {
+        let key = TMDBKeyVault.read().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        guard var components = URLComponents(string: "https://api.themoviedb.org/3/\(typePath)/\(item.id)") else { return }
+        components.queryItems = [
+            URLQueryItem(name: "api_key", value: key),
+            URLQueryItem(name: "language", value: "zh-CN"),
+            URLQueryItem(name: "append_to_response", value: "credits,images,recommendations")
+        ]
+        guard let url = components.url else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 16
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(DTMDBDetail.self, from: data) else { return }
+        detail = decoded
+        let logos = decoded.images?.logos ?? []
+        let chosen = logos.first(where: { ($0.iso6391 ?? "") == "zh" })
+            ?? logos.first(where: { ($0.iso6391 ?? "") == "en" })
+            ?? logos.first
+        if let path = chosen?.filePath {
+            logoURL = URL(string: "https://image.tmdb.org/t/p/w500\(path)")
+        }
+    }
+
+    @MainActor private func loadEmby() async {
+        guard store.active != nil, !store.token.isEmpty else {
+            embyState = .unavailable
+            return
+        }
+        embyState = .loading
+        guard let match = await store.findByTMDB(item.id, mediaType: item.mediaType) else {
+            embyState = .unavailable
+            return
+        }
+        let isSeries = (match.mediaType ?? "") == "Series" || item.mediaType == "tv"
+        if isSeries {
+            embyState = .series(match)
+            seasons = (try? await store.seasons(match.Id)) ?? []
+            guard let first = seasons.first else { return }
+            selectedSeasonID = first.Id
+            episodes = (try? await store.episodes(seriesID: match.Id, seasonID: first.Id)) ?? []
+            if let episode = episodes.first { await loadSources(episode) }
+        } else {
+            embyState = .movie(match)
+            await loadSources(match)
+        }
+    }
+
+    @MainActor private func loadSources(_ match: MediaItem) async {
+        loadingSources = true
+        sources = await store.mediaSources(match)
+        selectedQuality = 0
+        showMediaInfo = false
+        loadingSources = false
+    }
+
+    private func selectSeason(_ season: MediaItem) {
+        guard let series = seriesItem else { return }
+        selectedSeasonID = season.Id
+        episodes = []
+        sources = []
+        loadingSources = true
+        selectedQuality = 0
+        showMediaInfo = false
+        Task { @MainActor in
+            episodes = (try? await store.episodes(seriesID: series.Id, seasonID: season.Id)) ?? []
+            if let episode = episodes.first {
+                sources = await store.mediaSources(episode)
+            }
+            loadingSources = false
+        }
+    }
+
+    // MARK: Watchlist
+
+    private var watchKey: String { "tmdb:\(typePath):\(item.id)" }
+    private var likeKey: String { "tmdb:like:\(typePath):\(item.id)" }
+
+    private func loadFlags() {
+        inWatchlist = (UserDefaults.standard.stringArray(forKey: "fmao.watchlist") ?? []).contains(watchKey)
+        liked = (UserDefaults.standard.stringArray(forKey: "fmao.likes") ?? []).contains(likeKey)
+    }
+
+    private func toggleWatchlist() {
+        var list = UserDefaults.standard.stringArray(forKey: "fmao.watchlist") ?? []
+        if let index = list.firstIndex(of: watchKey) { list.remove(at: index) } else { list.append(watchKey) }
+        UserDefaults.standard.set(list, forKey: "fmao.watchlist")
+        inWatchlist = list.contains(watchKey)
+    }
+
+    private func toggleLike() {
+        var list = UserDefaults.standard.stringArray(forKey: "fmao.likes") ?? []
+        if let index = list.firstIndex(of: likeKey) { list.remove(at: index) } else { list.append(likeKey) }
+        UserDefaults.standard.set(list, forKey: "fmao.likes")
+        liked = list.contains(likeKey)
+    }
+}
+
+private struct DTMDBDetail: Decodable {
+    let id: Int?
+    let title: String?
+    let name: String?
+    let overview: String?
+    let backdropPath: String?
+    let posterPath: String?
+    let voteAverage: Double?
+    let releaseDate: String?
+    let firstAirDate: String?
+    let runtime: Int?
+    let numberOfEpisodes: Int?
+    let genres: [DTMDBGenre]?
+    let productionCountries: [DTMDBCountry]?
+    let originCountry: [String]?
+    let credits: DTMDBPageCredits?
+    let images: DTMDBImageSet?
+    let recommendations: DTMDBList?
+    var displayTitle: String { title ?? name ?? "未命名" }
+    enum CodingKeys: String, CodingKey {
+        case id, title, name, overview, runtime, genres, credits, images, recommendations
+        case backdropPath = "backdrop_path"
+        case posterPath = "poster_path"
+        case voteAverage = "vote_average"
+        case releaseDate = "release_date"
+        case firstAirDate = "first_air_date"
+        case numberOfEpisodes = "number_of_episodes"
+        case productionCountries = "production_countries"
+        case originCountry = "origin_country"
+    }
+}
+
+private struct DTMDBGenre: Decodable {
+    let id: Int?
+    let name: String?
+}
+
+private struct DTMDBCountry: Decodable {
+    let isoCode: String?
+    let name: String?
+    enum CodingKeys: String, CodingKey { case isoCode = "iso_3166_1", name }
+}
+
+private struct DTMDBPageCredits: Decodable {
+    let cast: [DTMDBCast]?
+    let crew: [DTMDBCrew]?
+}
+
+private struct DTMDBCast: Decodable, Identifiable {
+    let id: Int
+    let name: String?
+    let character: String?
+    let profilePath: String?
+    enum CodingKeys: String, CodingKey { case id, name, character, profilePath = "profile_path" }
+}
+
+private struct DTMDBCrew: Decodable, Identifiable {
+    let id: Int
+    let name: String?
+    let job: String?
+    let profilePath: String?
+    enum CodingKeys: String, CodingKey { case id, name, job, profilePath = "profile_path" }
+}
+
+private struct DTMDBImageSet: Decodable {
+    let backdrops: [DTMDBImage]?
+    let logos: [DTMDBImage]?
+}
+
+private struct DTMDBImage: Decodable {
+    let filePath: String?
+    let iso6391: String?
+    enum CodingKeys: String, CodingKey { case filePath = "file_path", iso6391 = "iso_639_1" }
 }
 
 private struct DTMDBTitle: Decodable, Identifiable {
