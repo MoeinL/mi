@@ -102,6 +102,21 @@ final class AppStore: ObservableObject {
         let response:ItemsResponse=try await get("Shows/\(seriesID)/Episodes",query:["UserId":active?.userID ?? "","SeasonId":seasonID,"Fields":"Overview,UserData,MediaSources","SortBy":"IndexNumber"])
         return response.Items ?? []
     }
+    func findByTMDB(_ tmdbID: Int, mediaType: String) async -> MediaItem? {
+        guard let s = active, !token.isEmpty else { return nil }
+        let fields = "Overview,PrimaryImageAspectRatio,ImageTags,UserData,MediaSources,ProductionYear,CommunityRating,RunTimeTicks,ProviderIds"
+        let types = mediaType == "tv" ? "Series" : "Movie"
+        if let response: ItemsResponse = try? await get("Users/\(s.userID)/Items", query: [
+            "AnyProviderIdEquals": "Tmdb.\(tmdbID)",
+            "IncludeItemTypes": types,
+            "Recursive": "true",
+            "Fields": fields,
+            "Limit": "5"
+        ]), let match = response.Items?.first {
+            return match
+        }
+        return nil
+    }
     func removeServers(_ offsets:IndexSet) {
         let removed=offsets.map{servers[$0]}
         for server in removed {keychain.delete(server.id)}
