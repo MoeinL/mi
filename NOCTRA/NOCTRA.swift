@@ -346,10 +346,10 @@ struct SearchView:View {
 struct DiscoverView:View {
  @EnvironmentObject var store:AppStore
  var body:some View { NavigationStack { ScrollView { VStack(alignment:.leading,spacing:26) {
-   if let hero=store.items.first { ZStack(alignment:.bottomLeading) { poster(hero).frame(height:440).clipped().overlay(LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)); VStack(alignment:.leading,spacing:10){Text("NOCTRA  /  FEATURED").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.orange); Text(hero.Name).font(.system(size:34,weight:.light,design:.serif)); Text(hero.Overview ?? "你的私人影像收藏").lineLimit(2).font(.subheadline).foregroundStyle(.black.opacity(0.68)); NavigationLink(value:hero){Label("查看作品",systemImage:"arrow.right").font(.subheadline.weight(.semibold)).padding(.top,8)} }.padding(22) }.clipShape(RoundedRectangle(cornerRadius:22)).padding(.horizontal,16) }
+   if let hero=store.items.first { ZStack(alignment:.bottomLeading) { poster(hero).frame(height:440).clipped().overlay(LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)); VStack(alignment:.leading,spacing:10){Text("Fmao  /  FEATURED").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.orange); Text(hero.Name).font(.system(size:34,weight:.light,design:.serif)); Text(hero.Overview ?? "你的私人影像收藏").lineLimit(2).font(.subheadline).foregroundStyle(.black.opacity(0.68)); NavigationLink(value:hero){Label("查看作品",systemImage:"arrow.right").font(.subheadline.weight(.semibold)).padding(.top,8)} }.padding(22) }.clipShape(RoundedRectangle(cornerRadius:22)).padding(.horizontal,16) }
    if store.active == nil || (store.items.isEmpty && store.resume.isEmpty) {
      VStack(alignment:.leading,spacing:12){
-       Text(store.active == nil ? "欢迎来到 NOCTRA":"影厅已连接").font(.title2.weight(.light))
+       Text(store.active == nil ? "欢迎来到 Fmao":"影厅已连接").font(.title2.weight(.light))
        if store.active != nil && store.status == "正在加载你的媒体库…" { ProgressView("正在读取资源库与影片…").tint(.orange) }
        Text(store.active == nil ? "连接你自己的 Emby 服务器后，这里会出现真实媒体。现在也可以先探索应用。" : (store.status.isEmpty ? "正在从你的 Emby 资源库读取影片。" : store.status)).font(.subheadline).foregroundStyle(.black.opacity(0.62))
        NavigationLink(destination:ServersView()){Label(store.active == nil ? "前往服务器页面":"管理服务器与资源库",systemImage:"server.rack").padding(.vertical,8).foregroundStyle(.orange)}
@@ -361,7 +361,7 @@ struct DiscoverView:View {
      HStack(spacing:5){Text("影片資訊來源");Text("TheMovieDB").fontWeight(.semibold)}.font(.caption2).foregroundStyle(.secondary).padding(.horizontal,18).padding(.top,2)
    }
    if !store.status.isEmpty { Text(store.status).font(.caption).foregroundStyle(.orange).padding(.horizontal,18) }
- }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("NOCTRA").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.navigationBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.primary)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
+ }.padding(.top,8) }.refreshable { await store.loadHome() }.background(Color.noctra).navigationTitle("Fmao").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.navigationBarTrailing){ NavigationLink(destination:ServersView()){Image(systemName:"plus.circle").foregroundStyle(.primary)} } }.navigationDestination(for:MediaItem.self){DetailView(item:$0)}.task(id:store.active?.id){await store.loadHome()} } }
  @ViewBuilder func poster(_ item:MediaItem)->some View { AuthenticatedPoster(item:item).frame(maxWidth:.infinity,maxHeight:.infinity).clipped() }
  func shelf(_ title:String,items:[MediaItem])->some View { VStack(alignment:.leading,spacing:12){ HStack{Text(title).font(.title3.weight(.semibold)); Spacer(); Image(systemName:"arrow.right").font(.caption).foregroundStyle(.secondary) }.padding(.horizontal,18); ScrollView(.horizontal,showsIndicators:false){HStack(spacing:12){ForEach(items){item in NavigationLink(value:item){VStack(alignment:.leading,spacing:7){poster(item).frame(width:144,height:205).clipShape(RoundedRectangle(cornerRadius:12));Text(item.Name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.primary); if let ticks=item.UserData?.PlaybackPositionTicks,let length=item.RunTimeTicks,length>0 {ProgressView(value:Double(ticks),total:Double(length)).tint(.orange)} }}}}.padding(.horizontal,18)} } }
 }
@@ -527,8 +527,36 @@ struct SettingsView:View {
    Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
    Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
-   Section("关于"){Text("NOCTRA · 原生 iOS 客户端");Text("不含 mpv / FFmpeg / 第三方依赖")}
+   Section("版权与资料来源"){NavigationLink("资料来源与开源组件"){LegalAndCreditsView()}}
+   Section("关于"){Text("Fmao · 原生 iOS 客户端");Text("Bundle ID: org.fmao.player");Text("基于 AVFoundation 原生内核构建")}
  }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){OnboardingView { showingOnboarding=false }}}
+}
+
+private struct LegalAndCreditsView:View {
+ var body:some View {
+   List {
+     Section("影视资料与图源") {
+       VStack(alignment:.leading,spacing:4){Text("TMDB (The Movie Database)").fontWeight(.semibold);Text("发现页榜单、透明片名 Logo、海报、剧照与中文字幕元数据。").font(.caption).foregroundStyle(.secondary)}
+       VStack(alignment:.leading,spacing:4){Text("TheTVDB").fontWeight(.semibold);Text("剧集多季与单集标识及图片匹配。").font(.caption).foregroundStyle(.secondary)}
+       VStack(alignment:.leading,spacing:4){Text("Fanart.tv").fontWeight(.semibold);Text("社区高清海报、背景与透明艺术字素材。").font(.caption).foregroundStyle(.secondary)}
+       VStack(alignment:.leading,spacing:4){Text("Bangumi (番组计划)").fontWeight(.semibold);Text("动漫资料、放送排期与封面信息。").font(.caption).foregroundStyle(.secondary)}
+     }
+     Section("台词与精选短句") {
+       VStack(alignment:.leading,spacing:4){Text("movie-quotes · 一言 (Hitokoto) · 维基语录 / Wikiquote").fontWeight(.semibold);Text("中英文电影台词与短句参考。").font(.caption).foregroundStyle(.secondary)}
+     }
+     Section("界面动效与图标") {
+       VStack(alignment:.leading,spacing:4){Text("SwiftUI 原生组件 · Nuke · Lottie · SimpleIcons · SwiftDraw").fontWeight(.semibold);Text("海报异步缓存、引导动效、平台矢量徽标与 SVG 渲染参考。").font(.caption).foregroundStyle(.secondary)}
+     }
+     Section("播放与解析内核") {
+       VStack(alignment:.leading,spacing:4){Text("AVFoundation / AVKit 原生内核").fontWeight(.semibold);Text("系统硬解、画中画与 Emby PlaybackInfo 自适应流协商。").font(.caption).foregroundStyle(.secondary)}
+     }
+     Section("开源许可与字体") {
+       VStack(alignment:.leading,spacing:4){Text("开源字体与协议致谢").fontWeight(.semibold);Text("致谢思源黑体、霞鹜文楷、得意黑等开源字型，以及 GPL-3.0 / Apache-2.0 / MIT 开源社区。").font(.caption).foregroundStyle(.secondary)}
+     }
+   }
+   .scrollContentBackground(.hidden).background(Color.noctra)
+   .navigationTitle("资料来源与开源").navigationBarTitleDisplayMode(.inline)
+ }
 }
 extension Color { static let noctra=Color.white }
 
