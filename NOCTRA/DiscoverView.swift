@@ -10,6 +10,7 @@ struct DiscoverDashboardView: View {
     @StateObject private var catalog = DDiscoverCatalog()
     @State private var editing = false
     @State private var heroIndex = 0
+    @State private var heroLogos: [Int: URL] = [:]
     @State private var sceneCategory = "欧美剧"
 
     private let defaults = DDiscoverModule.allCases
@@ -84,18 +85,24 @@ struct DiscoverDashboardView: View {
                 .clipped()
             LinearGradient(colors: [.clear, .black.opacity(0.23), .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .center, spacing: 10) {
-                Text(item?.title ?? "探索你的下一部\n心頭好")
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
+                if let item, let logoURL = heroLogos[item.id] {
+                    AsyncImage(url: logoURL) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 84)
+                                .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
+                        } else {
+                            heroTitleText(item)
+                        }
+                    }
+                } else {
+                    heroTitleText(item)
+                }
                 if let item {
                     Text("\(item.mediaType == "tv" ? "影集" : "電影") · \(item.exactDate.isEmpty ? "日期未公布" : item.exactDate)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.88))
                 } else {
-                    Text("NOCTRA · 等待推荐")
+                    Text("Fmao · 等待推荐")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.88))
                 }
@@ -135,6 +142,33 @@ struct DiscoverDashboardView: View {
                 })
                 .contentShape(Rectangle()).onTapGesture { if !items.isEmpty { heroIndex = (heroIndex + 1) % min(6, items.count) } }
         .frame(height: heroHeight).accessibilityElement(children: .combine).accessibilityHint("左右滑動或點按切換焦點推薦")
+        .task(id: item?.id) {
+            if let item { await loadHeroLogo(for: item) }
+        }
+    }
+    private func heroTitleText(_ item: DTMDBTitle?) -> some View {
+        Text(item?.title ?? "探索你的下一部\n心頭好")
+            .font(.system(size: 38, weight: .bold, design: .rounded))
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
+    }
+    @MainActor private func loadHeroLogo(for item: DTMDBTitle) async {
+        guard heroLogos[item.id] == nil else { return }
+        let key = embeddedTMDBKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        let type = item.mediaType == "tv" ? "tv" : "movie"
+        guard var components = URLComponents(string: "https://api.themoviedb.org/3/\(type)/\(item.id)/images") else { return }
+        components.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: "zh-CN"), URLQueryItem(name: "include_image_language", value: "zh,en,null")]
+        guard let url = components.url else { return }
+        var request = URLRequest(url: url); request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let result = try? JSONDecoder().decode(DTMDBLogoResponse.self, from: data),
+              let path = result.logos.first?.filePath,
+              let logoURL = URL(string: "https://image.tmdb.org/t/p/w500\(path)") else { return }
+        heroLogos[item.id] = logoURL
     }
     private var heroFallback: some View { ZStack { Color(white: 0.13); Image(systemName: "sparkles.tv").font(.system(size: 38)).foregroundStyle(.white.opacity(0.36)) } }
 
