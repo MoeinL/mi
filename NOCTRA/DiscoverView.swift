@@ -317,7 +317,7 @@ struct DiscoverDashboardView: View {
                                         }
                                     }
                                     Text(bgm.displayName).font(.caption.weight(.semibold)).lineLimit(1)
-                                    Text(bgm.airDate.isEmpty ? "连载中" : bgm.airDate).font(.caption2).foregroundStyle(.secondary)
+                                    Text((bgm.airDate?.isEmpty == false ? bgm.airDate! : "连载中")).font(.caption2).foregroundStyle(.secondary)
                                 }.frame(width: 116, alignment: .leading)
                             }
                         }
