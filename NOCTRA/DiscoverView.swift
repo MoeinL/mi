@@ -1,5 +1,65 @@
 import SwiftUI
 import Combine
+import UIKit
+
+private final class DImageCache {
+    static let shared = DImageCache()
+    private let memory = NSCache<NSURL, UIImage>()
+    private let session: URLSession
+    private init() {
+        memory.countLimit = 400
+        memory.totalCostLimit = 120 * 1024 * 1024
+        let cfg = URLSessionConfiguration.default
+        cfg.urlCache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 500 * 1024 * 1024, diskPath: "fmao_img_cache")
+        cfg.requestCachePolicy = .returnCacheDataElseLoad
+        session = URLSession(configuration: cfg)
+    }
+    func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+    func load(_ url: URL) async -> UIImage? {
+        if let hit = memory.object(forKey: url as NSURL) { return hit }
+        var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 15)
+        req.setValue("Fmao/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await session.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let img = UIImage(data: data) else { return nil }
+        memory.setObject(img, forKey: url as NSURL, cost: data.count)
+        return img
+    }
+}
+
+private struct DCachedImage<Placeholder: View>: View {
+    let url: URL?
+    var contentMode: ContentMode = .fill
+    @ViewBuilder let placeholder: () -> Placeholder
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                if contentMode == .fit {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+            } else {
+                placeholder()
+            }
+        }
+        .onAppear {
+            if image == nil, let url, let hit = DImageCache.shared.cached(url) {
+                image = hit
+            }
+        }
+        .task(id: url) {
+            guard let url else { image = nil; return }
+            if let hit = DImageCache.shared.cached(url) {
+                image = hit
+                return
+            }
+            image = await DImageCache.shared.load(url)
+        }
+    }
+}
 
 // Native discovery surface. TMDB is opt-in; bundled demo-poster assets are preview art only.
 struct DiscoverDashboardView: View {
@@ -44,6 +104,11 @@ struct DiscoverDashboardView: View {
         }
         .task(id: store.active?.id) { await store.loadHome() }
         .task(id: embeddedTMDBKey) { await catalog.load(key: embeddedTMDBKey) }
+        .task(id: catalog.trending.first?.id) {
+            for heroItem in catalog.trending.prefix(6) {
+                await loadHeroLogo(for: heroItem)
+            }
+        }
         .sheet(isPresented: $editing) {
             DDiscoverLayoutEditor(order: moduleOrder, visible: visibleModules) { order, visible in
                 savedOrder = order.map(\.rawValue).joined(separator: ",")
@@ -76,24 +141,16 @@ struct DiscoverDashboardView: View {
                 .frame(height: heroHeight)
                 .overlay {
                     if let path = item?.backdropPath, let url = catalog.imageURL(path, size: "w1280") {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image { image.resizable().scaledToFill() }
-                            else { heroFallback }
-                        }
+                        DCachedImage(url: url, contentMode: .fill) { heroFallback }
                     } else { heroFallback }
                 }
                 .clipped()
             LinearGradient(colors: [.clear, .black.opacity(0.23), .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .center, spacing: 10) {
                 if let item, let logoURL = heroLogos[item.id] {
-                    AsyncImage(url: logoURL) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 84)
-                                .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
-                        } else {
-                            heroTitleText(item)
-                        }
-                    }
+                    DCachedImage(url: logoURL, contentMode: .fit) { heroTitleText(item) }
+                        .frame(maxWidth: 260, maxHeight: 84)
+                        .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
                 } else {
                     heroTitleText(item)
                 }
@@ -188,6 +245,20 @@ struct DiscoverDashboardView: View {
                     HStack(spacing: 12) { ForEach(store.resume) { item in resumeCard(item) } }
                 }
             }
+            if let quote = catalog.quote {
+                Button { Task { await catalog.loadQuote() } } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "quote.opening").font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(quote.text).font(.caption).foregroundStyle(.primary).lineLimit(2)
+                            Text("—— \(quote.source)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Color.black.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(.plain)
+            }
         }.padding(.horizontal, 20)
     }
     private func resumeCard(_ item: MediaItem) -> some View {
@@ -218,7 +289,43 @@ struct DiscoverDashboardView: View {
     }
 
     private var ranked: some View { posterGrid(title: "熱門排行", subtitle: "大家正在看的內容", items: catalog.trending, offset: 0, limit: 8) }
-    private var animation: some View { posterRail(title: "動畫片單", subtitle: "動畫探索", items: catalog.animation.isEmpty ? [] : catalog.animation) }
+    private var animation: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            posterRail(title: "動畫片單", subtitle: "動畫探索", items: catalog.animation.isEmpty ? [] : catalog.animation)
+            if !catalog.bangumiItems.isEmpty {
+                VStack(alignment: .leading, spacing: 11) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bangumi 今日新番").font(.headline.weight(.bold))
+                        Text("实时番组放送表").font(.caption).foregroundStyle(.secondary)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 11) {
+                            ForEach(catalog.bangumiItems.prefix(12)) { bgm in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ZStack(alignment: .topTrailing) {
+                                        Group {
+                                            if let url = bgm.coverURL {
+                                                DCachedImage(url: url, contentMode: .fill) { neutralArtwork }
+                                            } else { neutralArtwork }
+                                        }
+                                        .frame(width: 116, height: 164).clipped().clipShape(RoundedRectangle(cornerRadius: 12))
+                                        if bgm.score > 0 {
+                                            Text(String(format: "%.1f", bgm.score))
+                                                .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                                .background(Color.black.opacity(0.68), in: Capsule()).padding(5)
+                                        }
+                                    }
+                                    Text(bgm.displayName).font(.caption.weight(.semibold)).lineLimit(1)
+                                    Text(bgm.airDate.isEmpty ? "连载中" : bgm.airDate).font(.caption2).foregroundStyle(.secondary)
+                                }.frame(width: 116, alignment: .leading)
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 20)
+            }
+        }
+    }
     private var filmScenes: some View {
         VStack(alignment: .leading, spacing: 13) {
             heading("时下热门剧集", subtitle: "欧美剧 · 韩剧 · 日剧 · 短剧")
@@ -303,9 +410,8 @@ struct DiscoverDashboardView: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 6) {
                             if let path = provider.logoPath, let url = catalog.imageURL(path, size: "w92") {
-                                AsyncImage(url: url) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFit() }
-                                    else { Text(provider.name).font(.caption.weight(.bold)).lineLimit(2) }
+                                DCachedImage(url: url, contentMode: .fit) {
+                                    Text(provider.name).font(.caption.weight(.bold)).lineLimit(2)
                                 }.frame(width: 80, height: 44)
                             } else { Text(provider.name).font(.subheadline.weight(.bold)).lineLimit(2) }
                             Text("TMDB · \(titles.count) 部").font(.caption2).foregroundStyle(.secondary)
@@ -391,10 +497,7 @@ struct DiscoverDashboardView: View {
             let selectedPath = ratio > 1 ? (item.backdropPath ?? item.posterPath) : (item.posterPath ?? item.backdropPath)
             let imageSize = ratio > 1 ? (item.backdropPath != nil ? "w780" : "w500") : (item.posterPath != nil ? "w500" : "w780")
             if let path = selectedPath, let url = catalog.imageURL(path, size: imageSize) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { neutralArtwork }
-                }
+                DCachedImage(url: url, contentMode: .fill) { neutralArtwork }
             } else { neutralArtwork }
         }.background(Color(white: 0.92))
     }
@@ -499,13 +602,15 @@ private struct DTMDBMetadataDetail: View {
                         .frame(height: 250)
                         .overlay {
                             if let path = item.backdropPath, let url = URL(string: "https://image.tmdb.org/t/p/w1280\(path)") {
-                                AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } else { Color(white: 0.14) } }
+                                DCachedImage(url: url, contentMode: .fill) { Color(white: 0.14) }
                             } else { Color(white: 0.14) }
                         }
                         .clipped()
                     LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .center, endPoint: .bottom)
                     if let logoURL {
-                        AsyncImage(url: logoURL) { phase in if let image = phase.image { image.resizable().scaledToFit() } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white) } }.frame(maxWidth: 260, maxHeight: 85).padding(18)
+                        DCachedImage(url: logoURL, contentMode: .fit) {
+                            Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white)
+                        }.frame(maxWidth: 260, maxHeight: 85).padding(18)
                     } else { Text(item.title).font(.largeTitle.bold()).foregroundStyle(.white).padding(18) }
                 }
                 VStack(alignment: .leading, spacing: 14) {
@@ -580,6 +685,27 @@ private struct DTMDBProvider: Decodable, Identifiable {
     enum CodingKeys: String, CodingKey { case providerID = "provider_id", name = "provider_name", logoPath = "logo_path" }
 }
 
+private struct DBangumiItem: Decodable, Identifiable {
+    struct Images: Decodable { let large: String?; let common: String? }
+    struct Rating: Decodable { let score: Double? }
+    let id: Int
+    let name: String
+    let nameCn: String?
+    let airDate: String?
+    let images: Images?
+    let rating: Rating?
+    var displayName: String { (nameCn?.isEmpty == false ? nameCn : nil) ?? name }
+    var score: Double { rating?.score ?? 0 }
+    var coverURL: URL? {
+        guard let s = images?.large ?? images?.common else { return nil }
+        return URL(string: s.replacingOccurrences(of: "http://", with: "https://"))
+    }
+    enum CodingKeys: String, CodingKey { case id, name, nameCn = "name_cn", airDate = "air_date", images, rating }
+}
+private struct DBangumiDay: Decodable { let items: [DBangumiItem] }
+private struct DHitokotoResp: Decodable { let hitokoto: String; let from: String? }
+private struct DMovieQuote { let text: String; let source: String }
+
 @MainActor private final class DDiscoverCatalog: ObservableObject {
     @Published var trending: [DTMDBTitle] = []
     @Published var series: [DTMDBTitle] = []
@@ -587,6 +713,8 @@ private struct DTMDBProvider: Decodable, Identifiable {
     @Published var japanese: [DTMDBTitle] = []
     @Published var shortForm: [DTMDBTitle] = []
     @Published var animation: [DTMDBTitle] = []
+    @Published var bangumiItems: [DBangumiItem] = []
+    @Published var quote: DMovieQuote? = DMovieQuote(text: "不要温顺地走进那个良夜。", source: "星际穿越")
     @Published var providers: [DTMDBProvider] = []
     @Published var providerTitles: [Int: [DTMDBTitle]] = [:]
     @Published var apiKeyMissing = true
@@ -599,6 +727,25 @@ private struct DTMDBProvider: Decodable, Identifiable {
         currentKey = ""
         didLoad = false
         await load(key: key)
+    }
+    func loadQuote() async {
+        guard let url = URL(string: "https://v1.hitokoto.cn/?c=h") else { return }
+        var req = URLRequest(url: url); req.timeoutInterval = 8
+        if let (data, resp) = try? await URLSession.shared.data(for: req),
+           (resp as? HTTPURLResponse)?.statusCode == 200,
+           let res = try? JSONDecoder().decode(DHitokotoResp.self, from: data),
+           !res.hitokoto.isEmpty {
+            quote = DMovieQuote(text: res.hitokoto, source: (res.from?.isEmpty == false ? res.from! : "影视台词"))
+        }
+    }
+    private func loadBangumi() async -> [DBangumiItem] {
+        guard let url = URL(string: "https://api.bgm.tv/calendar") else { return [] }
+        var req = URLRequest(url: url); req.timeoutInterval = 10
+        req.setValue("Fmao/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let days = try? JSONDecoder().decode([DBangumiDay].self, from: data) else { return [] }
+        return Array(days.flatMap(\.items).prefix(16))
     }
 
     func load(key: String) async {
@@ -616,8 +763,11 @@ private struct DTMDBProvider: Decodable, Identifiable {
         async let japaneseResult = request("discover/tv", key: clean, extra: ["with_origin_country":"JP", "sort_by":"popularity.desc", "language":"zh-CN"], type: DTMDBList.self)
         async let shortResult = request("discover/tv", key: clean, extra: ["with_runtime.lte":"20", "with_runtime.gte":"1", "sort_by":"popularity.desc", "language":"zh-CN"], type: DTMDBList.self)
         async let providerResult = request("watch/providers/tv", key: clean, extra: ["watch_region":"US"], type: DTMDBProviderList.self)
-        let (trend, anim, tv, kr, jp, short, prov) = await (trendingResult, animationResult, seriesResult, koreanResult, japaneseResult, shortResult, providerResult)
+        async let bgmResult = loadBangumi()
+        async let quoteTask: Void = loadQuote()
+        let (trend, anim, tv, kr, jp, short, prov, bgm, _) = await (trendingResult, animationResult, seriesResult, koreanResult, japaneseResult, shortResult, providerResult, bgmResult, quoteTask)
         guard currentKey == clean else { return }
+        bangumiItems = bgm
         trending = Array((trend?.results ?? []).filter { $0.id > 0 }.prefix(20))
         animation = Array((anim?.results ?? []).filter { $0.id > 0 }.prefix(20))
         series = Array((tv?.results ?? []).filter { $0.id > 0 }.prefix(20).map { var title = $0; title.mediaType = "tv"; return title })
@@ -674,9 +824,8 @@ private struct DDiscoverSeeAllView: View {
                     ForEach(sortedItems) { item in
                         NavigationLink { DTMDBMetadataDetail(item: item) } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                AsyncImage(url: imageURL(item.posterPath ?? item.backdropPath)) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFill() }
-                                    else { Rectangle().fill(Color.gray.opacity(0.12)).overlay(Image(systemName: "film").foregroundStyle(.gray)) }
+                                DCachedImage(url: imageURL(item.posterPath ?? item.backdropPath), contentMode: .fill) {
+                                    Rectangle().fill(Color.gray.opacity(0.12)).overlay(Image(systemName: "film").foregroundStyle(.gray))
                                 }.frame(maxWidth: .infinity).aspectRatio(2/3, contentMode: .fit).clipped().clipShape(RoundedRectangle(cornerRadius: 10))
                                 Text(item.title).font(.caption.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                 Text(item.exactDate.isEmpty ? "日期未公布" : item.exactDate).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
