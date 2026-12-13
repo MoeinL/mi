@@ -32,9 +32,10 @@ struct MediaItem: Codable, Identifiable, Hashable {
     var ParentIndexNumber: Int?
     var SeriesId: String?
     var ProviderIds: [String:String]?
+    var PremiereDate: String?
     enum CodingKeys: String, CodingKey {
         case Id, Name, Overview, RunTimeTicks, ImageTags, UserData, ProductionYear
-        case CommunityRating, IndexNumber, ParentIndexNumber, SeriesId, ProviderIds
+        case CommunityRating, IndexNumber, ParentIndexNumber, SeriesId, ProviderIds, PremiereDate
         case mediaType = "Type"
     }
     var hasTMDBMetadata: Bool { ProviderIds?.keys.contains { $0.lowercased() == "tmdb" } ?? false }
@@ -95,12 +96,26 @@ final class AppStore: ObservableObject {
         return response.Items ?? []
     }
     func seasons(_ seriesID:String) async throws -> [MediaItem] {
-        let response:ItemsResponse=try await get("Shows/\(seriesID)/Seasons",query:["UserId":active?.userID ?? "","Fields":"Overview,UserData","SortBy":"IndexNumber"])
+        let response:ItemsResponse=try await get("Shows/\(seriesID)/Seasons",query:["UserId":active?.userID ?? "","Fields":"Overview,UserData,ImageTags,RunTimeTicks,ProviderIds","SortBy":"IndexNumber"])
         return response.Items ?? []
     }
     func episodes(seriesID:String,seasonID:String) async throws -> [MediaItem] {
-        let response:ItemsResponse=try await get("Shows/\(seriesID)/Episodes",query:["UserId":active?.userID ?? "","SeasonId":seasonID,"Fields":"Overview,UserData,MediaSources","SortBy":"IndexNumber"])
+        let response:ItemsResponse=try await get("Shows/\(seriesID)/Episodes",query:["UserId":active?.userID ?? "","SeasonId":seasonID,"Fields":"Overview,UserData,MediaSources,ImageTags,RunTimeTicks,PremiereDate,CommunityRating,ProviderIds","SortBy":"IndexNumber"])
         return response.Items ?? []
+    }
+    /// PlaybackInfo without starting a session: used by the detail page for quality caps and media facts.
+    func mediaSources(_ item:MediaItem) async -> [PlaybackResponse.Source] {
+        guard let s=active, !token.isEmpty else { return [] }
+        do {
+            let url=try endpoint("Items/\(item.Id)/PlaybackInfo",query:["UserId":s.userID])
+            var req=URLRequest(url:url); req.httpMethod="POST"
+            req.setValue(authHeader,forHTTPHeaderField:"X-Emby-Authorization")
+            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            req.httpBody=try JSONSerialization.data(withJSONObject:["UserId":s.userID])
+            let (data,response)=try await URLSession.shared.data(for:req)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+            return try JSONDecoder().decode(PlaybackResponse.self,from:data).MediaSources ?? []
+        } catch { return [] }
     }
     func findByTMDB(_ tmdbID: Int, mediaType: String) async -> MediaItem? {
         guard let s = active, !token.isEmpty else { return nil }
@@ -209,6 +224,11 @@ final class AppStore: ObservableObject {
         guard let u=URL(string:path,relativeTo:base.appendingPathComponent("/"))?.absoluteURL else {throw APIError.message("无效流地址")}; return u
     }
     func imageURL(_ item:MediaItem) -> URL? { guard let tag=item.ImageTags?["Primary"] else{return nil}; return try? endpoint("Items/\(item.Id)/Images/Primary",query:["tag":tag,"maxWidth":"800"]) }
+    /// Image URL carrying the token as a query item so the shared DCachedImage loader can fetch it.
+    func publicImageURL(_ item:MediaItem,width:Int=640) -> URL? {
+        guard !token.isEmpty, let tag=item.ImageTags?["Primary"], !tag.isEmpty else { return nil }
+        return try? endpoint("Items/\(item.Id)/Images/Primary",query:["tag":tag,"maxWidth":"\(width)","api_key":token])
+    }
     private var deviceID:String { UIDevice.current.identifierForVendor?.uuidString ?? "noctra-ios" }
     private func authorization(token:String)->String { "MediaBrowser Token=\"\(token)\", Client=\"NOCTRA\", Device=\"iOS\", DeviceId=\"\(deviceID)\", Version=\"1.0\"" }
     private var authHeader:String { authorization(token:token) }
@@ -247,6 +267,15 @@ struct PlaybackResponse:Decodable {
  struct Source:Decodable {
    var Id:String?; var Path:String?; var Container:String?; var SupportsDirectPlay:Bool?; var SupportsDirectStream:Bool?; var SupportsTranscoding:Bool?
    var DirectStreamUrl:String?; var TranscodingUrl:String?
+   var Name:String?; var Size:Int64?; var BitRate:Int?; var RunTimeTicks:Int64?
+   var MediaStreams:[MediaStream]?
+ }
+ struct MediaStream:Decodable {
+   var StreamType:String?; var Codec:String?; var Language:String?; var DisplayTitle:String?; var Title:String?
+   var Width:Int?; var Height:Int?; var BitRate:Int?; var FrameRate:Double?; var Channels:Int?; var ChannelLayout:String?
+   var VideoRange:String?; var ColorSpace:String?; var ColorPrimaries:String?; var ColorTransfer:String?; var BitDepth:Int?
+   var Profile:String?; var IsDefault:Bool?; var SampleRate:Int?
+   enum CodingKeys:String,CodingKey { case StreamType = "Type" }
  }
 }
 struct PlaybackPlan {
