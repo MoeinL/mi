@@ -65,8 +65,8 @@
   D4000000000000000000000A /* MPVProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000009; };
   D4000000000000000000000B /* MPVPlayerDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPVPlayerDelegate.swift; sourceTree = "<group>"; };
   D4000000000000000000000C /* MPVPlayerDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4000000000000000000000B; };
-  E50000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/mpvkit/MPVKit.git"; requirement = {kind = exactVersion; version = "1.1.0-n9.0.2";}; };
-  E50000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = E50000000000000000000001; productName = MPVKit; };
+  E50000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/mpvkit/MPVKit.git"; requirement = {kind = exactVersion; version = 1.0.0;}; };
+  E50000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = E50000000000000000000001; productName = "MPVKit-GPL"; };
   E50000000000000000000003 = {isa = PBXBuildFile; productRef = E50000000000000000000002; };
  };
  rootObject = A10000000000000000000001;
