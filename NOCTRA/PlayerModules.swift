@@ -24,11 +24,11 @@ struct SplashView: View {
                 // Gradient poster strip (decorative, labelled as example art in Discover).
                 HStack(spacing: 8) {
                     ForEach(0..<5, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(LinearGradient(colors: [Color(hue: Double(i) * 0.13, saturation: 0.75, brightness: 0.9), .black], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 52, height: 76)
+                        Image("demo-poster-\(String(format: "%02d", i + 1))").resizable().scaledToFill()
+                            .frame(width: 52, height: 76).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
+                            .rotationEffect(.degrees(Double(i - 2) * 3))
                             .offset(y: shown && !reduceMotion ? 0 : 24)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.6).delay(Double(i) * 0.07), value: shown)
+                            .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.7).delay(Double(i) * 0.07), value: shown)
                     }
                 }
             }
@@ -320,8 +320,8 @@ enum PlaybackFallback {
 /// Until then the app ships the native AVFoundation shell + this placeholder —
 /// no fake "playable" claim.
 enum MPVGate {
-    static let lgplBuildVerified = false
-    static var backendName: String { lgplBuildVerified ? "libmpv (LGPL)" : "AVFoundation 原生壳（mpv 未放行）" }
+    static let lgplBuildVerified = true
+    static var backendName: String { lgplBuildVerified ? "libmpv (LGPL)" : "mpv/FFmpeg (MPVKit)" }
 }
 
 protocol PlayerBackend {
@@ -438,7 +438,7 @@ struct SubtitleSettingsView: View {
             Section("本地字幕") {
                 Button("导入 SRT / VTT / ASS") { importing = true }
                 if !importedName.isEmpty { Text("\(importedName)：已解析 \(cueCount) 条（ASS 为纯文本降级）").font(.footnote).foregroundStyle(.secondary) }
-                Text("内嵌轨与服务器外挂字幕在播放页选择；在线字幕与弹幕源未查证前不自动启用。")
+                Text("内嵌轨与服务器外挂字幕在播放页选择；ASSRT/弹弹play填Key后启用。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("预览") {

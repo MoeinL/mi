@@ -479,17 +479,88 @@ struct PlaybackView:View {
  @EnvironmentObject var store:AppStore
  let item:MediaItem
  @StateObject private var engine=PlaybackEngine()
+ @StateObject private var mpvCoord=MPVMetalPlayerView.Coordinator()
+ @AppStorage("player.kernel") private var kernel="mpv"
+ @State private var planURL:URL?
+ @State private var modeText=""
+ @State private var danmaku:[DanmakuItem]=[]
+ @State private var showDanmaku=true
+ @State private var mpvTime=0.0
+ @State private var mpvDuration=0.0
+ @State private var mpvPaused=false
+ @State private var status=""
+ @State private var assrtResults:[AssrtResult]=[]
  var body:some View {
    VStack(spacing:0){
-     HStack{Text(engine.mode).font(.caption).foregroundStyle(.orange);Spacer();Menu("\(engine.rate, specifier:"%.2g")×"){
-       ForEach([Float(0.75),1,1.25,1.5,2],id:\.self){rate in Button("\(rate, specifier:"%.2g")×"){engine.setRate(rate)}}
-     }}.padding(12).background(Color.noctra)
-     ZStack{Color.black;if let player=engine.player {NativePlayerController(player:player)}else{ProgressView("正在协商画质…")}}
-     if !engine.error.isEmpty {Text(engine.error).font(.caption).foregroundStyle(.orange).padding(12)}
-     Text("PiP / AirPlay / 音轨与字幕可从原生播放控制栏操作").font(.caption2).foregroundStyle(.secondary).padding(8)
+     HStack{
+       Picker("内核",selection:$kernel){Text("mpv/FFmpeg").tag("mpv");Text("AVPlayer").tag("av")}.pickerStyle(.segmented).frame(width:190)
+       Spacer()
+       Button(showDanmaku ? "弹幕开":"弹幕关"){showDanmaku.toggle()}.font(.caption)
+       Menu("倍速"){ForEach([0.75,1.0,1.25,1.5,2.0],id:\.self){r in Button("\(r,specifier:"%.2g")×"){mpvCoord.player?.setRate(r);engine.setRate(Float(r))}}}
+     }.padding(10).background(Color.black).foregroundStyle(.white)
+     ZStack{
+       Color.black
+       if kernel=="mpv" {
+         if let url=planURL {
+           MPVMetalPlayerView(coordinator:mpvCoord).play(url)
+             .onPropertyChange{_,name,data in
+               if name=="time-pos" {mpvTime=data as? Double ?? mpvTime}
+               if name=="duration" {mpvDuration=data as? Double ?? mpvDuration}
+               if name=="pause" {mpvPaused=data as? Bool ?? mpvPaused}
+             }
+         } else { ProgressView("mpv协商原始流…").tint(.white) }
+       } else if let player=engine.player { NativePlayerController(player:player) }
+       else { ProgressView("正在协商画质…").tint(.white) }
+       if showDanmaku && !danmaku.isEmpty { DanmakuOverlay(items:danmaku,time:mpvTime) }
+     }
+     .gesture(DragGesture(minimumDistance:30).onEnded{ v in
+       if abs(v.translation.width)>abs(v.translation.height) { mpvCoord.player?.seekBy(v.translation.width>0 ? 10 : -10) }
+       else if v.startLocation.x < 160 { UIScreen.main.brightness=max(0.05,min(1,UIScreen.main.brightness - v.translation.height/600)) }
+     })
+     .onTapGesture(count:2){ mpvCoord.player?.togglePause() }
+     HStack(spacing:18){
+       Button{mpvCoord.player?.seekBy(-10)}label:{Image(systemName:"gobackward.10")}
+       Button{mpvCoord.player?.togglePause()}label:{Image(systemName:mpvPaused ? "play.fill":"pause.fill")}
+       Button{mpvCoord.player?.seekBy(10)}label:{Image(systemName:"goforward.10")}
+       Text("\(Int(mpvTime)/60):\(String(format:"%02d",Int(mpvTime)%60)) / \(Int(mpvDuration)/60):\(String(format:"%02d",Int(mpvDuration)%60))").font(.caption.monospacedDigit())
+       Spacer()
+       Button("音轨"){mpvCoord.player?.cycleAudio()}.font(.caption)
+       Button("字幕轨"){mpvCoord.player?.cycleSubtitle()}.font(.caption)
+     }.padding(12).background(Color.black).foregroundStyle(.white)
+     if mpvDuration>0 { Slider(value:Binding(get:{mpvTime},set:{mpvCoord.player?.seek(to:$0)}),in:0...mpvDuration).padding(.horizontal,12).background(Color.black) }
+     HStack{
+       Button("加载弹幕"){Task{await loadDanmaku()}}.font(.caption)
+       Button("ASSRT搜字幕"){Task{await searchAssrt()}}.font(.caption)
+       Spacer(); Text(modeText).font(.caption2).foregroundStyle(.orange).lineLimit(1)
+     }.padding(10).background(Color.black).foregroundStyle(.white)
+     if !assrtResults.isEmpty {
+       List(assrtResults){r in Button(r.title){Task{await loadAssrt(r)}}.font(.caption)}.frame(height:120)
+     }
+     if !status.isEmpty {Text(status).font(.caption).foregroundStyle(.orange).padding(8).background(Color.black)}
+     if !engine.error.isEmpty {Text(engine.error).font(.caption).foregroundStyle(.orange).padding(8)}
    }.background(Color.black).navigationTitle(item.Name).navigationBarTitleDisplayMode(.inline)
-   .task {await engine.start(item:item,store:store)}
-   .onDisappear {engine.stop()}
+   .task { await start() }
+   .onDisappear { engine.stop(); mpvCoord.player?.pause() }
+ }
+ private func start() async {
+   do {
+     let plan=try await store.playback(item)
+     planURL=plan.url; modeText="mpv/FFmpeg · "+plan.mode
+     if plan.ticks>0 { try? await Task.sleep(nanoseconds:800_000_000); mpvCoord.player?.seek(to:Double(plan.ticks)/10_000_000) }
+   } catch { status=error.localizedDescription; kernel="av"; await engine.start(item:item,store:store) }
+   if kernel=="av" { await engine.start(item:item,store:store) }
+ }
+ private func loadDanmaku() async {
+   do { danmaku=try await DandanClient.matchAndFetch(fileName:item.Name); status="弹幕 \(danmaku.count) 条" }
+   catch { status=error.localizedDescription }
+ }
+ private func searchAssrt() async {
+   do { assrtResults=try await AssrtClient.search(item.Name); status="ASSRT \(assrtResults.count) 个字幕，点一个加载" }
+   catch { status=error.localizedDescription }
+ }
+ private func loadAssrt(_ r:AssrtResult) async {
+   do { let u=try await AssrtClient.downloadURL(id:r.id); mpvCoord.player?.addSubtitle(u); status="字幕已加载：\(r.title)" }
+   catch { status=error.localizedDescription }
  }
 }
 
@@ -570,7 +641,8 @@ struct SettingsView:View {
  @State private var tmdbKey=TMDBKeyVault.read()
  var body:some View {NavigationStack{List{
    Section("TMDB API") { SecureField("TMDB API Key",text:$tmdbKey).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of:tmdbKey){value in TMDBKeyVault.save(value)}; Text("内置 TMDB Key 已预填，也可在此替换；更改保存在此设备的 iOS Keychain。清空可停用 TMDB 推荐。内置值可从 App 提取，请留意使用额度。") .font(.footnote).foregroundStyle(.secondary) }
-   Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
+   Section("接口与组件"){NavigationLink("接口设置 · 43项组件清单"){IntegrationSettingsView()}}
+   Section("播放"){LabeledContent("播放器",value:"mpv/FFmpeg + AVPlayer双内核");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"mpv libass ASS/SRT/VTT/PGS")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
    Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
    Section("服务器与字幕"){NavigationLink("添加 Jellyfin / Plex 服务器"){MultiServerAddView()};NavigationLink("字幕设置与本地字幕"){SubtitleSettingsView()};Text("Emby 在“服务器”页添加；Jellyfin/Plex 在此添加，令牌只存 Keychain，不存明文密码。在线字幕与弹幕源未查证前不自动启用。").font(.footnote).foregroundStyle(.secondary)}
