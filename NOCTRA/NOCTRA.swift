@@ -527,36 +527,8 @@ struct SettingsView:View {
    Section("播放"){LabeledContent("播放器",value:"AVPlayer / AVKit");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"按 iOS / 服务器支持")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
    Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
-   Section("版权与资料来源"){NavigationLink("资料来源与开源组件"){LegalAndCreditsView()}}
    Section("关于"){Text("Fmao · 原生 iOS 客户端");Text("Bundle ID: org.fmao.player");Text("基于 AVFoundation 原生内核构建")}
  }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){OnboardingView { showingOnboarding=false }}}
-}
-
-private struct LegalAndCreditsView:View {
- var body:some View {
-   List {
-     Section("影视资料与图源") {
-       VStack(alignment:.leading,spacing:4){Text("TMDB (The Movie Database)").fontWeight(.semibold);Text("发现页榜单、透明片名 Logo、海报、剧照与中文字幕元数据。").font(.caption).foregroundStyle(.secondary)}
-       VStack(alignment:.leading,spacing:4){Text("TheTVDB").fontWeight(.semibold);Text("剧集多季与单集标识及图片匹配。").font(.caption).foregroundStyle(.secondary)}
-       VStack(alignment:.leading,spacing:4){Text("Fanart.tv").fontWeight(.semibold);Text("社区高清海报、背景与透明艺术字素材。").font(.caption).foregroundStyle(.secondary)}
-       VStack(alignment:.leading,spacing:4){Text("Bangumi (番组计划)").fontWeight(.semibold);Text("动漫资料、放送排期与封面信息。").font(.caption).foregroundStyle(.secondary)}
-     }
-     Section("台词与精选短句") {
-       VStack(alignment:.leading,spacing:4){Text("movie-quotes · 一言 (Hitokoto) · 维基语录 / Wikiquote").fontWeight(.semibold);Text("中英文电影台词与短句参考。").font(.caption).foregroundStyle(.secondary)}
-     }
-     Section("界面动效与图标") {
-       VStack(alignment:.leading,spacing:4){Text("SwiftUI 原生组件 · Nuke · Lottie · SimpleIcons · SwiftDraw").fontWeight(.semibold);Text("海报异步缓存、引导动效、平台矢量徽标与 SVG 渲染参考。").font(.caption).foregroundStyle(.secondary)}
-     }
-     Section("播放与解析内核") {
-       VStack(alignment:.leading,spacing:4){Text("AVFoundation / AVKit 原生内核").fontWeight(.semibold);Text("系统硬解、画中画与 Emby PlaybackInfo 自适应流协商。").font(.caption).foregroundStyle(.secondary)}
-     }
-     Section("开源许可与字体") {
-       VStack(alignment:.leading,spacing:4){Text("开源字体与协议致谢").fontWeight(.semibold);Text("致谢思源黑体、霞鹜文楷、得意黑等开源字型，以及 GPL-3.0 / Apache-2.0 / MIT 开源社区。").font(.caption).foregroundStyle(.secondary)}
-     }
-   }
-   .scrollContentBackground(.hidden).background(Color.noctra)
-   .navigationTitle("资料来源与开源").navigationBarTitleDisplayMode(.inline)
- }
 }
 extension Color { static let noctra=Color.white }
 
