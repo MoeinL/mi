@@ -201,9 +201,9 @@ struct MultiServerClient {
         if latest { query["SortBy"] = "DateCreated"; query["SortOrder"] = "Descending" }
         let (data, _) = try await URLSession.shared.data(for: authed(path, token: token, query: query))
         let resp = try JSONDecoder().decode(ItemsResponse.self, from: data)
-        return (resp.Items ?? []).map {
-            RemoteItem(id: $0.Id, name: $0.Name,
-                       posterURL: $0.ImageTags?["Primary"].map { url("Items/\($0.Id)/Images/Primary", query: ["tag": $0, "maxWidth": "640"]) })
+        return (resp.Items ?? []).map { item in
+            RemoteItem(id: item.Id, name: item.Name,
+                       posterURL: item.ImageTags?["Primary"].map { tag in url("Items/\(item.Id)/Images/Primary", query: ["tag": tag, "maxWidth": "640"]) })
         }
     }
 
