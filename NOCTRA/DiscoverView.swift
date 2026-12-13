@@ -591,8 +591,11 @@ private struct DTMDBLogoResponse: Decodable {
 
 private struct DTMDBMetadataDetail: View {
     let item: DTMDBTitle
+    @EnvironmentObject private var store: AppStore
     @State private var logoURL: URL?
     @State private var isLoadingLogo = false
+    @State private var matchedEmby: MediaItem?
+    @State private var checkedEmby = false
     private var mediaLabel: String { item.mediaType == "tv" ? "影集" : "电影" }
     var body: some View {
         ScrollView {
@@ -618,17 +621,40 @@ private struct DTMDBMetadataDetail: View {
                         Text(mediaLabel); Text("·"); Text(item.year == "—" ? "日期未公布" : item.year)
                         if item.voteAverage > 0 { Text("·"); Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill").foregroundStyle(.orange) }
                     }.font(.subheadline).foregroundStyle(.secondary)
-                    Text("TMDB 資料，不代表可播放").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    if let matched = matchedEmby {
+                        NavigationLink { DetailView(item: matched) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "play.fill")
+                                Text(item.mediaType == "tv" ? "在 Emby 中查看剧集并播放" : "在 Emby 中立即播放")
+                                    .fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .foregroundStyle(.white)
+                            .background(Color.blue, in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain)
+                    } else if store.active == nil {
+                        Text("连接 Emby 服务器后，将自动匹配库内影片并显示播放按钮").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    } else if checkedEmby {
+                        Text("当前已连 Emby 媒体库暂无此片（TMDB ID: \(item.id)）").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    } else {
+                        Text("正在匹配 Emby 媒体库…").font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(item.overview.isEmpty ? "TMDB 尚未提供简介。" : item.overview).font(.body).foregroundStyle(.primary)
-                    Text("播放需另行匹配已连接 Emby 媒体库中的影片或影集；此页面仅展示 TMDB 元数据，不提供网络片源。")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
         .frame(maxWidth: .infinity).background(Color.white)
         .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .task { await loadLogo() }
+        .task(id: item.id) {
+            async let logoTask: Void = loadLogo()
+            if store.active != nil {
+                matchedEmby = await store.findByTMDB(item.id, mediaType: item.mediaType)
+                checkedEmby = true
+            }
+            _ = await logoTask
+        }
     }
     @MainActor private func loadLogo() async {
         let key = TMDBKeyVault.read()
