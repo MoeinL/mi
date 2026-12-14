@@ -291,17 +291,15 @@ final class TokenVault {
 }
 
 struct RootView:View {
- @AppStorage("onboardingSixPagesDone") private var onboardingDone=false
  @State private var tab=0
  @State private var showingSearch=false
  @State private var showingAddServer=false
- @State private var splashDone=false
+ @State private var launchDone=false
  private let titles=["发现","媒体库","服务器","设置"]
  private let symbols=["sparkles","square.grid.2x2","server.rack","slider.horizontal.3"]
  var body:some View {
    Group {
-     if !splashDone { SplashView { splashDone=true } }
-     else if !onboardingDone { OnboardingView { onboardingDone=true } }
+     if !launchDone { PosterWallLaunchView { launchDone=true } }
      else {
        Group {
            switch tab {
@@ -644,10 +642,10 @@ struct SettingsView:View {
    Section("接口与组件"){NavigationLink("接口设置 · 43项组件清单"){IntegrationSettingsView()}}
    Section("播放"){LabeledContent("播放器",value:"mpv/FFmpeg + AVPlayer双内核");LabeledContent("画质协商",value:"Emby PlaybackInfo");LabeledContent("字幕与容器",value:"mpv libass ASS/SRT/VTT/PGS")}
    Section("格式说明"){Text("MKV、WebDAV、自定义协议或特定音轨未必能由 iOS AVFoundation 直接播放；播放能力取决于 Emby 暴露的流、容器与设备 profile。不兼容时由 Emby 重封装或转码，实际方式显示在播放器顶部。HDR / Dolby Vision 是否真正显示取决于 iOS 版本、硬件、AVFoundation 与原始片源 profile。无任何强制 HDR 标记。")}
-   Section("引导"){Button("重看引导页"){showingOnboarding=true};Text("六页全屏引导使用内置演示海报，无需联网或连接 Emby。支持系统“减弱动态效果”。")}
+   Section("启动动画"){Button("重看启动动画"){showingOnboarding=true};Text("深色海报墙启动动画使用内置演示海报，自动进入主页，点按可跳过。支持系统“减弱动态效果”。")}
    Section("服务器与字幕"){NavigationLink("添加 Jellyfin / Plex 服务器"){MultiServerAddView()};NavigationLink("字幕设置与本地字幕"){SubtitleSettingsView()};Text("Emby 在“服务器”页添加；Jellyfin/Plex 在此添加，令牌只存 Keychain，不存明文密码。在线字幕与弹幕源未查证前不自动启用。").font(.footnote).foregroundStyle(.secondary)}
    Section("关于"){Text("Fmao · 原生 iOS 客户端");Text("Bundle ID: org.fmao.player");Text("基于 AVFoundation 原生内核构建")}
- }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){OnboardingView { showingOnboarding=false }}}
+ }.scrollContentBackground(.hidden).background(Color.noctra).navigationTitle("设置")}.fullScreenCover(isPresented:$showingOnboarding){PosterWallLaunchView { showingOnboarding=false }}}
 }
 extension Color { static let noctra=Color.white }
 

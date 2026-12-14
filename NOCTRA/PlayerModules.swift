@@ -2,49 +2,6 @@ import SwiftUI
 import Foundation
 import UniformTypeIdentifiers
 
-// MARK: - Splash (entry animation, ~1.25s, tap to skip, Reduce Motion = quick fade)
-
-struct SplashView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-    let onDone: () -> Void
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 22) {
-                // Original geometric mark: nested rotated squares, no third-party art.
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18).stroke(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
-                        .frame(width: 92, height: 92).rotationEffect(.degrees(shown && !reduceMotion ? 45 : 0))
-                    RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 44, height: 44).rotationEffect(.degrees(shown && !reduceMotion ? -45 : 0))
-                    Image(systemName: "play.fill").foregroundStyle(.white).font(.system(size: 20, weight: .bold))
-                }
-                Text("Fmao").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                // Gradient poster strip (decorative, labelled as example art in Discover).
-                HStack(spacing: 8) {
-                    ForEach(0..<5, id: \.self) { i in
-                        Image("demo-poster-\(String(format: "%02d", i + 1))").resizable().scaledToFill()
-                            .frame(width: 52, height: 76).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
-                            .rotationEffect(.degrees(Double(i - 2) * 3))
-                            .offset(y: shown && !reduceMotion ? 0 : 24)
-                            .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.7).delay(Double(i) * 0.07), value: shown)
-                    }
-                }
-            }
-            .opacity(shown ? 1 : 0)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onDone() }
-        .accessibilityLabel("Fmao，点按跳过")
-        .task {
-            withAnimation(reduceMotion ? .easeIn(duration: 0.2) : .easeOut(duration: 0.7)) { shown = true }
-            try? await Task.sleep(nanoseconds: reduceMotion ? 350_000_000 : 1_250_000_000)
-            if !Task.isCancelled { onDone() }
-        }
-    }
-}
-
 // MARK: - Server kinds: Emby / Jellyfin / Plex
 
 enum ServerKind: String, Codable, CaseIterable, Identifiable {
