@@ -1,0 +1,485 @@
+"""Static contract tests for the YueTune iOS MVP.
+
+These tests run on Linux and in GitHub Actions before the Xcode build. They verify the
+project configuration, Info.plist contract, LRC parser rules, Swift source sanity and
+that no leftover identifiers from removed prototypes remain in the repository.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import plistlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SWIFT_DIR = ROOT / "YueTune"
+
+
+def read(rel_path: str) -> str:
+    return (ROOT / rel_path).read_text(encoding="utf-8")
+
+
+def swift_files() -> list[pathlib.Path]:
+    return sorted(SWIFT_DIR.rglob("*.swift"))
+
+
+# ---------------------------------------------------------------------------
+# Python mirror of LRCParser (kept in sync with YueTune/Services/LRCParser.swift)
+# ---------------------------------------------------------------------------
+
+TIME_TAG_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+OFFSET_RE = re.compile(r"\[offset:\s*([+-]?\d+)\]")
+
+
+def parse_lrc(raw: str) -> list[tuple[float, str]]:
+    if not raw:
+        return []
+    match = OFFSET_RE.search(raw)
+    global_offset = (float(match.group(1)) / 1000.0) if match else 0.0
+    entries: list[tuple[float, str]] = []
+    for line in raw.splitlines():
+        tags = list(TIME_TAG_RE.finditer(line))
+        if not tags:
+            continue
+        text = TIME_TAG_RE.sub("", line).strip()
+        for tag in tags:
+            minutes = float(tag.group(1))
+            seconds = float(tag.group(2))
+            fraction = 0.0
+            if tag.group(3):
+                frac_text = tag.group(3)
+                fraction = float(frac_text) / (10 ** len(frac_text))
+            time = minutes * 60 + seconds + fraction - global_offset
+            if time < 0:
+                time = 0.0
+            entries.append((time, text or "♪"))
+    entries.sort(key=lambda item: item[0])
+    return entries
+
+
+def active_index(lines: list[tuple[float, str]], time: float) -> int | None:
+    if not lines:
+        return None
+    result = None
+    for index, (line_time, _) in enumerate(lines):
+        if line_time <= time + 0.15:
+            result = index
+        else:
+            break
+    return result
+
+
+def strip_swift_noise(source: str) -> str:
+    """Remove comments and string literals so delimiter counts are meaningful."""
+    pattern = re.compile(
+        r"//[^\n]*|/\*.*?\*/|\"\"\"(?:.|\n)*?\"\"\"|\"(?:\\.|[^\"\\\n])*\"",
+        re.DOTALL,
+    )
+    return pattern.sub("", source)
+
+
+class ProjectConfigTests(unittest.TestCase):
+    def test_project_yml_identity(self):
+        text = read("project.yml")
+        self.assertIn("name: YueTune", text)
+        self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
+        self.assertIn("PRODUCT_NAME: YueTune", text)
+        self.assertIn('MARKETING_VERSION: "1.0.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "1"', text)
+        self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
+        self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
+        self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
+        self.assertIn("deploymentTarget:", text)
+
+    def test_project_sources_present(self):
+        text = read("project.yml")
+        self.assertIn("path: YueTune", text)
+        self.assertIn("Assets.xcassets", text)
+        self.assertTrue((ROOT / "YueTune" / "Info.plist").is_file())
+        self.assertTrue((ROOT / "YueTune" / "Resources" / "Assets.xcassets" / "AppIcon.appiconset" / "Contents.json").is_file())
+
+    def test_asset_catalog_valid_json(self):
+        import json
+
+        for path in (ROOT / "YueTune" / "Resources" / "Assets.xcassets").rglob("Contents.json"):
+            json.loads(path.read_text(encoding="utf-8"))
+        icon_png = ROOT / "YueTune" / "Resources" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon-1024.png"
+        self.assertTrue(icon_png.is_file())
+        self.assertGreater(icon_png.stat().st_size, 1000)
+
+
+class InfoPlistTests(unittest.TestCase):
+    def setUp(self):
+        with open(ROOT / "YueTune" / "Info.plist", "rb") as handle:
+            self.plist = plistlib.load(handle)
+
+    def test_display_name_and_bundle_name(self):
+        self.assertEqual(self.plist["CFBundleDisplayName"], "YueTune")
+        self.assertEqual(self.plist["CFBundleName"], "YueTune")
+
+    def test_bundle_identifier_contract(self):
+        self.assertEqual(self.plist["CFBundleIdentifier"], "$(PRODUCT_BUNDLE_IDENTIFIER)")
+        self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", read("project.yml"))
+
+    def test_version_contract(self):
+        self.assertEqual(self.plist["CFBundleShortVersionString"], "$(MARKETING_VERSION)")
+        self.assertEqual(self.plist["CFBundleVersion"], "$(CURRENT_PROJECT_VERSION)")
+
+    def test_background_audio_mode(self):
+        self.assertEqual(self.plist["UIBackgroundModes"], ["audio"])
+
+    def test_allows_arbitrary_loads(self):
+        ats = self.plist["NSAppTransportSecurity"]
+        self.assertIs(ats["NSAllowsArbitraryLoads"], True)
+
+    def test_portrait_iphone_launch_screen(self):
+        self.assertIn("UIInterfaceOrientationPortrait", self.plist["UISupportedInterfaceOrientations"])
+        self.assertIn("UILaunchScreen", self.plist)
+
+
+class SwiftSourceSanityTests(unittest.TestCase):
+    EXPECTED_FILES = [
+        "App/YueTuneApp.swift",
+        "Models/Track.swift",
+        "Services/AudioPlayerService.swift",
+        "Services/ArtworkLoader.swift",
+        "Services/CustomSourceService.swift",
+        "Services/ITunesService.swift",
+        "Services/LRCParser.swift",
+        "Services/LibraryStore.swift",
+        "Services/LyricsService.swift",
+        "Utils/Formatters.swift",
+        "Views/Components.swift",
+        "Views/DiscoverView.swift",
+        "Views/LibraryView.swift",
+        "Views/LyricsView.swift",
+        "Views/MiniPlayerBar.swift",
+        "Views/NowPlayingView.swift",
+        "Views/RootView.swift",
+        "Views/SearchView.swift",
+        "Views/SettingsView.swift",
+    ]
+
+    def test_expected_swift_files_exist(self):
+        for rel in self.EXPECTED_FILES:
+            path = SWIFT_DIR / rel
+            self.assertTrue(path.is_file(), f"missing {rel}")
+            text = path.read_text(encoding="utf-8")
+            self.assertGreater(len(text.strip()), 50, f"{rel} is suspiciously empty")
+
+    def test_no_extra_unknown_swift_files(self):
+        on_disk = {p.relative_to(SWIFT_DIR).as_posix() for p in swift_files()}
+        self.assertEqual(on_disk, set(self.EXPECTED_FILES))
+
+    def test_balanced_delimiters(self):
+        for path in swift_files():
+            cleaned = strip_swift_noise(path.read_text(encoding="utf-8"))
+            pairs = {"{": "}", "(": ")", "[": "]"}
+            for opener, closer in pairs.items():
+                self.assertEqual(
+                    cleaned.count(opener),
+                    cleaned.count(closer),
+                    f"unbalanced {opener}{closer} in {path.relative_to(ROOT)}",
+                )
+
+    def test_braces_nest_correctly(self):
+        for path in swift_files():
+            cleaned = strip_swift_noise(path.read_text(encoding="utf-8"))
+            depth = 0
+            for char in cleaned:
+                if char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+                    self.assertGreaterEqual(depth, 0, f"extra closing brace in {path.name}")
+            self.assertEqual(depth, 0, f"unclosed brace in {path.name}")
+
+    def test_import_order_and_main_entry(self):
+        app = read("YueTune/App/YueTuneApp.swift")
+        self.assertIn("import SwiftUI", app)
+        self.assertIn("@main", app)
+        self.assertIn("struct YueTuneApp: App", app)
+        self.assertIn("RootView()", app)
+
+    def test_no_suspicious_tokens(self):
+        for path in swift_files():
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("TODO", text, f"leftover TODO in {path.name}")
+            self.assertNotIn("FIXME", text, f"leftover FIXME in {path.name}")
+
+
+class AudioEngineContractTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = read("YueTune/Services/AudioPlayerService.swift")
+
+    def test_avplayer_and_session(self):
+        for token in [
+            "import AVFoundation",
+            "AVPlayer",
+            "AVAudioSession",
+            "setCategory(.playback",
+            "setActive(true)",
+            "AVPlayerItemDidPlayToEndTime",
+        ]:
+            self.assertIn(token, self.engine)
+
+    def test_remote_commands_and_now_playing(self):
+        for token in [
+            "import MediaPlayer",
+            "MPRemoteCommandCenter",
+            "MPNowPlayingInfoCenter",
+            "MPChangePlaybackPositionCommandEvent",
+            "MPMediaItemArtwork",
+            "MPMediaItemPropertyTitle",
+        ]:
+            self.assertIn(token, self.engine)
+
+    def test_interruption_and_route_handling(self):
+        for token in [
+            "AVAudioSession.interruptionNotification",
+            "AVAudioSession.routeChangeNotification",
+            "oldDeviceUnavailable",
+            "shouldResume",
+        ]:
+            self.assertIn(token, self.engine)
+
+    def test_playback_persistence_keys(self):
+        for token in [
+            "yuetune.player.queue",
+            "yuetune.player.track",
+            "yuetune.player.shuffle",
+            "yuetune.player.repeat",
+        ]:
+            self.assertIn(token, self.engine)
+
+
+class LyricsContractTests(unittest.TestCase):
+    def test_parser_source_rules(self):
+        source = read("YueTune/Services/LRCParser.swift")
+        self.assertIn(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]", source)
+        self.assertIn("offsetPattern", source)
+        self.assertIn("entries.sort", source)
+        self.assertIn("static func parse(", source)
+        self.assertIn("static func activeIndex(", source)
+        # must implement offset, multi-tag support and empty line placeholder
+        self.assertIn("time -= globalOffset", source)
+        self.assertIn('entry.1.isEmpty ? "♪" : entry.1', source)
+
+    def test_sample_lrc_reference_parse(self):
+        raw = (ROOT / "tests" / "fixtures" / "sample.lrc").read_text(encoding="utf-8")
+        expected = [
+            (0.5, "First line"),
+            (5.0, "Second line"),
+            (9.5, "Chorus line"),
+            (14.75, "Third line"),
+            (19.5, "Chorus line"),
+            (29.5, "♪"),
+        ]
+        parsed = parse_lrc(raw)
+        self.assertEqual(len(parsed), len(expected))
+        for (got_time, got_text), (exp_time, exp_text) in zip(parsed, expected):
+            self.assertAlmostEqual(got_time, exp_time, places=3)
+            self.assertEqual(got_text, exp_text)
+
+    def test_lrc_parser_edge_cases(self):
+        # No tags at all (plain lyrics) -> nothing timed
+        self.assertEqual(parse_lrc("just plain words\nno timing"), [])
+        # Hundredths / thousandths / colon fractions
+        parsed = parse_lrc("[01:02.5]a\n[01:02.50]b\n[01:02.500]c\n[00:03:50]d")
+        times = [round(t, 3) for t, _ in parsed]
+        self.assertEqual(times, [3.5, 62.5, 62.5, 62.5])
+
+    def test_active_index_contract(self):
+        lines = parse_lrc((ROOT / "tests" / "fixtures" / "sample.lrc").read_text(encoding="utf-8"))
+        self.assertIsNone(active_index(lines, 0.0))
+        self.assertEqual(active_index(lines, 0.4), 0)
+        self.assertEqual(active_index(lines, 9.7), 2)
+        self.assertEqual(active_index(lines, 15.0), 3)
+        self.assertEqual(active_index(lines, 60.0), len(lines) - 1)
+
+    def test_lyrics_service_uses_lrclib(self):
+        source = read("YueTune/Services/LyricsService.swift")
+        self.assertIn("lrclib.net", source)
+        self.assertIn("/api/get", source)
+        self.assertIn("/api/search", source)
+        self.assertIn("syncedLyrics", source)
+
+
+class FeatureContractTests(unittest.TestCase):
+    def test_public_music_source(self):
+        source = read("YueTune/Services/ITunesService.swift")
+        self.assertIn("https://itunes.apple.com/search", source)
+        self.assertIn("media", source)
+        self.assertIn("entity", source)
+        self.assertIn("previewUrl", source)
+
+    def test_custom_source_support(self):
+        source = read("YueTune/Services/CustomSourceService.swift")
+        self.assertIn("{query}", source)
+        self.assertIn("stream_url", source)
+        self.assertIn("artwork_url", source)
+        self.assertIn("results", source)
+
+    def test_discover_chips_and_shelves(self):
+        source = read("YueTune/Views/DiscoverView.swift")
+        for chip in ["流行", "华语", "欧美", "日语", "纯音乐", "摇滚"]:
+            self.assertIn(chip, source)
+        self.assertIn("最近播放", source)
+        self.assertIn("每日精选", source)
+
+    def test_now_playing_features(self):
+        source = read("YueTune/Views/NowPlayingView.swift")
+        for token in [
+            "palette",
+            "LyricsView(",
+            "QueueSheet",
+            "AddToPlaylistSheet",
+            "toggleShuffle",
+            "cycleRepeatMode",
+            "Slider(",
+            "toggleFavorite",
+        ]:
+            self.assertIn(token, source)
+        lyrics_source = read("YueTune/Views/LyricsView.swift")
+        self.assertIn("onSeek(line.time)", lyrics_source)
+        self.assertIn("proxy.scrollTo", lyrics_source)
+        self.assertIn("activeIndex", lyrics_source)
+
+    def test_dominant_color_extraction(self):
+        source = read("YueTune/Services/ArtworkLoader.swift")
+        self.assertIn("CoreImage", source)
+        self.assertIn("CIAreaAverage", source)
+        self.assertIn("PaletteExtractor", source)
+
+    def test_library_features(self):
+        lib = read("YueTune/Services/LibraryStore.swift")
+        for token in ["favorites", "playlists", "recents", "localTracks", "customAPIURL", "lyricsEnabled"]:
+            self.assertIn(token, lib)
+        library_view = read("YueTune/Views/LibraryView.swift")
+        for token in ["喜欢的音乐", "最近播放", "本地导入", "新建播放列表", ".fileImporter", "SettingsView"]:
+            self.assertIn(token, library_view)
+
+    def test_settings_view(self):
+        source = read("YueTune/Views/SettingsView.swift")
+        for token in ["自定义音乐源", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.0.0 (1)"]:
+            self.assertIn(token, source)
+
+    def test_three_tabs_and_mini_player(self):
+        root = read("YueTune/Views/RootView.swift")
+        for token in ['Label("发现"', 'Label("搜索"', 'Label("音乐库"', "MiniPlayerBar", "fullScreenCover"]:
+            self.assertIn(token, root)
+        mini = read("YueTune/Views/MiniPlayerBar.swift")
+        self.assertIn("onTap", mini)
+        self.assertIn("togglePlayPause", mini)
+
+
+class WorkflowContractTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = read(".github/workflows/build-ios.yml")
+
+    def test_triggers_and_permissions(self):
+        self.assertIn("workflow_dispatch", self.workflow)
+        self.assertIn("branches: [main]", self.workflow)
+        self.assertIn("permissions:", self.workflow)
+        self.assertIn("contents: read", self.workflow)
+
+    def test_macos_runner_and_steps(self):
+        for token in [
+            "runs-on: macos-15",
+            "python3 -m unittest discover -s tests -v",
+            "brew install xcodegen",
+            "xcodegen generate",
+            "xcodebuild -project YueTune.xcodeproj -scheme YueTune",
+            "CODE_SIGNING_ALLOWED=NO",
+            "YueTune.ipa",
+            "actions/upload-artifact@v4",
+            "name: YueTune-ipa",
+        ]:
+            self.assertIn(token, self.workflow)
+
+    def test_no_write_permissions(self):
+        self.assertNotIn("contents: write", self.workflow)
+        self.assertNotIn("pull_request_target", self.workflow)
+
+
+class CleanlinessTests(unittest.TestCase):
+    FORBIDDEN_WORDS = [
+        ("Coda", re.compile(r"(?<![A-Za-z])Coda(?![A-Za-z])")),
+        ("caicai", re.compile(r"caicai", re.IGNORECASE)),
+        ("NOCTRA", re.compile(r"noctra", re.IGNORECASE)),
+        ("EmberPlay", re.compile(r"emberplay", re.IGNORECASE)),
+        ("NELLO", re.compile(r"nello", re.IGNORECASE)),
+        ("fmao.eu.org", re.compile(r"fmao\.eu\.org", re.IGNORECASE)),
+        ("9527", re.compile(r"9527")),
+        ("MoeinL", re.compile(r"moein", re.IGNORECASE)),
+        ("AGPL", re.compile(r"agpl", re.IGNORECASE)),
+        ("yuetune_repo", re.compile(r"yuetune_repo", re.IGNORECASE)),
+    ]
+
+    TEXT_SUFFIXES = {".swift", ".yml", ".yaml", ".md", ".plist", ".json", ".lrc", ".txt"}
+
+    def scanned_files(self) -> list[pathlib.Path]:
+        files: list[pathlib.Path] = []
+        for path in ROOT.rglob("*"):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            if rel.startswith(".git/"):
+                continue
+            if path.suffix.lower() not in self.TEXT_SUFFIXES:
+                continue
+            files.append(path)
+        return files
+
+    def test_no_forbidden_strings_in_repo(self):
+        violations = []
+        for path in self.scanned_files():
+            rel = path.relative_to(ROOT).as_posix()
+            if rel == "tests/test_yuetune.py":
+                continue  # this file lists the forbidden words itself
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for word, pattern in self.FORBIDDEN_WORDS:
+                if pattern.search(text):
+                    violations.append(f"{rel}: {word}")
+        self.assertEqual(violations, [], f"forbidden leftovers found: {violations}")
+
+    def test_old_prototype_files_removed(self):
+        for rel in [
+            "NOCTRA",
+            "NOCTRA.xcodeproj",
+            "NOCTRATests",
+            "ANDROID_RESEARCH.md",
+            "DISCOVER.md",
+            "ONBOARDING.md",
+            "test.txt",
+            "tests/static_checks.py",
+        ]:
+            self.assertFalse((ROOT / rel).exists(), f"old prototype path still exists: {rel}")
+
+    def test_repo_has_no_secrets(self):
+        secret_patterns = [
+            re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+            re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+            re.compile(r"sk-[A-Za-z0-9]{20,}"),
+            re.compile(r"Bearer\s+[A-Za-z0-9._-]{20,}"),
+        ]
+        for path in self.scanned_files():
+            rel = path.relative_to(ROOT).as_posix()
+            if rel == "tests/test_yuetune.py":
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for pattern in secret_patterns:
+                self.assertIsNone(pattern.search(text), f"possible secret in {rel}")
+
+    def test_clean_readme(self):
+        readme = read("README.md")
+        self.assertIn("YueTune", readme)
+        self.assertIn("com.yuetune.app", readme)
+        self.assertIn("1.0.0", readme)
+        self.assertIn("iOS 16", readme)
+        self.assertGreater(len(readme), 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

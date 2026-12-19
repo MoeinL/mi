@@ -1,0 +1,9 @@
+.DS_Store
+build/
+DerivedData/
+*.ipa
+Payload/
+YueTune.xcodeproj/
+xcuserdata/
+__pycache__/
+*.pyc

@@ -1,0 +1,8 @@
+[ar:Test Artist]
+[ti:Sample Song]
+[offset:500]
+[00:01.00]First line
+[00:05.50]Second line
+[00:10.00][00:20.00]Chorus line
+[00:15:25]Third line
+[00:30.00]
