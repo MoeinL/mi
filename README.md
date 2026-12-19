@@ -4,7 +4,7 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 
 - 应用名称：YueTune
 - Bundle ID：`com.yuetune.app`
-- 版本：1.3.0（Build 6）
+- 版本：1.3.1（Build 7）
 - 最低系统：iOS 16.0（兼容 iOS 16–27）
 - 依赖：仅系统框架，无任何第三方库
 

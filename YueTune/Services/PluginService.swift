@@ -55,7 +55,7 @@ final class PluginService {
     static let repositoriesDefaultsKey = "yuetune.plugins.repositories"
     static let installedDefaultsKey = "yuetune.plugins.installed"
     static let pluginsFolderName = "plugins"
-    static let userAgent = "YueTune/1.3.0"
+    static let userAgent = "YueTune/1.3.1"
 
     private let defaults = UserDefaults.standard
     private let runtimeLock = NSLock()

@@ -199,16 +199,8 @@ final class PluginStoreModel: ObservableObject {
 /// Settings section content for `index.json` plugin store subscriptions and
 /// `.codaplugin` packages. Designed to live inside `SettingsView`'s `Form`.
 struct PluginStoreView: View {
-    @StateObject private var model = PluginStoreModel()
-
-    @State private var showAddSheet = false
-    @State private var showFileImporter = false
-    @State private var browseRepository: PluginRepository?
-    @State private var detailPlugin: InstalledPlugin?
-
-    @State private var isImporting = false
-    @State private var errorMessage = ""
-    @State private var showError = false
+    @EnvironmentObject private var model: PluginStoreModel
+    @EnvironmentObject private var presentation: SettingsPresentation
 
     var body: some View {
         Group {
@@ -236,7 +228,7 @@ struct PluginStoreView: View {
                 }
             }
             Button {
-                showAddSheet = true
+                presentation.sheet = .addPluginRepository
             } label: {
                 Label("添加插件源", systemImage: "plus.circle.fill")
             }
@@ -256,7 +248,7 @@ struct PluginStoreView: View {
                                 Label("卸载", systemImage: "trash")
                             }
                             Button {
-                                detailPlugin = plugin
+                                presentation.sheet = .pluginDetail(plugin)
                             } label: {
                                 Label("详情", systemImage: "info.circle")
                             }
@@ -265,10 +257,10 @@ struct PluginStoreView: View {
                 }
             }
             Button {
-                showFileImporter = true
+                presentation.presentPluginFileImporter()
             } label: {
                 HStack(spacing: 8) {
-                    if isImporting {
+                    if presentation.isImportingPlugin {
                         ProgressView()
                             .controlSize(.small)
                         Text("导入中…")
@@ -277,7 +269,7 @@ struct PluginStoreView: View {
                     }
                 }
             }
-            .disabled(isImporting)
+            .disabled(presentation.isImportingPlugin)
 
             if let notice = model.noticeMessage {
                 Label(notice, systemImage: "checkmark.circle.fill")
@@ -286,30 +278,9 @@ struct PluginStoreView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .sheet(isPresented: $showAddSheet) {
-            AddPluginRepositorySheet(model: model)
-        }
-        .sheet(item: $browseRepository) { repository in
-            PluginRepositoryDetailView(repositoryID: repository.id, model: model)
-        }
-        .sheet(item: $detailPlugin) { plugin in
-            PluginDetailView(pluginID: plugin.id, model: model)
-        }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: pluginFileTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            handleFileImport(result)
-        }
-        .alert("操作失败", isPresented: $showError) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(errorMessage)
-        }
     }
 
-    private var pluginFileTypes: [UTType] {
+    static var pluginFileTypes: [UTType] {
         var types: [UTType] = []
         if let codaType = UTType(filenameExtension: "codaplugin") {
             types.append(codaType)
@@ -330,7 +301,7 @@ struct PluginStoreView: View {
     private func repositoryRow(_ repository: PluginRepository) -> some View {
         HStack(spacing: 12) {
             Button {
-                browseRepository = repository
+                presentation.sheet = .pluginRepository(repository)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "shippingbox.fill")
@@ -377,7 +348,7 @@ struct PluginStoreView: View {
     private func installedRow(_ plugin: InstalledPlugin) -> some View {
         HStack(spacing: 12) {
             Button {
-                detailPlugin = plugin
+                presentation.sheet = .pluginDetail(plugin)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "puzzlepiece.extension.fill")
@@ -474,31 +445,36 @@ struct PluginStoreView: View {
             let error = await model.refresh(repository)
             if let error {
                 await MainActor.run {
-                    errorMessage = error
-                    showError = true
+                    presentation.alert = SettingsAlert(title: "操作失败", message: error)
                 }
             }
         }
     }
 
-    private func handleFileImport(_ result: Result<[URL], Error>) {
+    /// Handles the shared `.fileImporter` result from `SettingsView`.
+    static func handleFileImport(
+        _ result: Result<[URL], Error>,
+        model: PluginStoreModel,
+        presentation: SettingsPresentation
+    ) {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            isImporting = true
+            presentation.isImportingPlugin = true
             Task {
                 let error = await model.importFile(url)
                 await MainActor.run {
-                    isImporting = false
+                    presentation.isImportingPlugin = false
                     if let error {
-                        errorMessage = error
-                        showError = true
+                        presentation.alert = SettingsAlert(title: "操作失败", message: error)
                     }
                 }
             }
         case .failure(let error):
-            errorMessage = "无法选择文件：\(error.localizedDescription)"
-            showError = true
+            presentation.alert = SettingsAlert(
+                title: "操作失败",
+                message: "无法选择文件：\(error.localizedDescription)"
+            )
         }
     }
 }

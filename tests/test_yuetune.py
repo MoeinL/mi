@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.3.0"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "6"', text)
+        self.assertIn('MARKETING_VERSION: "1.3.1"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "7"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -391,7 +391,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.3.0 (6)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.3.1 (7)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -590,8 +590,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.3.0;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 6;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.3.1;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 7;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -627,7 +627,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.3.0", readme)
+        self.assertIn("1.3.1", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -1074,7 +1074,7 @@ class MultiSourceManagerTests(unittest.TestCase):
             "selectCustomSource(source)",
             "deleteCustomSource(source)",
             'Label("添加音乐源", systemImage: "plus.circle.fill")',
-            "sheet(isPresented: $showSourceEditor)",
+            ".sheet(item: $presentation.sheet)",
             "CustomSourceEditorView(existing: editingSource)",
             'Text("名称")',
             'Text("接口地址")',
@@ -1176,13 +1176,13 @@ class CustomSourceParsingTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.source)
 
 
-class Version130ContractTests(unittest.TestCase):
+class Version131ContractTests(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertIn('MARKETING_VERSION: "1.3.0"', read("project.yml"))
-        self.assertIn('CURRENT_PROJECT_VERSION: "6"', read("project.yml"))
+        self.assertIn('MARKETING_VERSION: "1.3.1"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "7"', read("project.yml"))
         pbx = read("NOCTRA.xcodeproj/project.pbxproj")
-        self.assertEqual(pbx.count("MARKETING_VERSION = 1.3.0;"), 2)
-        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 6;"), 2)
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.3.1;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 7;"), 2)
         for name in [
             "CustomMusicSource.swift",
             "JSSourceEngine.swift",
@@ -1194,11 +1194,11 @@ class Version130ContractTests(unittest.TestCase):
             "PluginStoreView.swift",
         ]:
             self.assertIn(f"{name} in Sources", pbx, name)
-        self.assertIn("1.3.0 (6)", read("YueTune/Views/SettingsView.swift"))
-        self.assertIn("YueTune/1.3.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertIn("1.3.1 (7)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.3.1 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
         readme = read("README.md")
-        self.assertIn("1.3.0", readme)
-        self.assertIn("Build 6", readme)
+        self.assertIn("1.3.1", readme)
+        self.assertIn("Build 7", readme)
         self.assertIn("自定义音乐源", readme)
         self.assertIn("JS 音源脚本", readme)
         self.assertIn("插件源与插件", readme)
@@ -1219,6 +1219,7 @@ class Version130ContractTests(unittest.TestCase):
             self.assertNotIn("1.1.1", source, rel)
             self.assertNotIn("1.1.2", source, rel)
             self.assertNotIn("1.2.0", source, rel)
+            self.assertNotIn("1.3.0", source, rel)
 
 
 # ---------------------------------------------------------------------------
@@ -1531,7 +1532,7 @@ class JSSourceEngineContractTests(unittest.TestCase):
             "static func downloadScript(from urlString: String) async throws -> String",
             "URLSession.shared.data(for: request)",
             "HTTP \\(http.statusCode)",
-            "YueTune/1.3.0",
+            "YueTune/1.3.1",
         ]:
             self.assertIn(token, self.engine, token)
 
@@ -1654,6 +1655,7 @@ class JSSourceImportUITests(unittest.TestCase):
             self.assertIn(token, self.view, token)
 
     def test_three_import_methods_file_url_paste(self):
+        source = self.view + self.settings
         for token in [
             "from-file" if False else '.fileImporter(',
             'UTType(filenameExtension: "js")',
@@ -1663,14 +1665,14 @@ class JSSourceImportUITests(unittest.TestCase):
             'Label("导入脚本", systemImage: "plus.circle.fill")',
             "handleFileImport",
             "startAccessingSecurityScopedResource()",
-            "urlImportSheet",
+            "JSSourceURLImportSheet",
             "downloadAndImport()",
             "JSSourceEngine.downloadScript(from: link)",
-            "pasteEditorSheet",
-            "TextEditor(text: $pasteCode)",
+            "JSSourcePasteSheet",
+            "TextEditor(text: $presentation.jsPasteCode)",
             "pasteAndImport()",
         ]:
-            self.assertIn(token, self.view, token)
+            self.assertIn(token, source, token)
 
     def test_detail_sheet_shows_info_logs_verify_toggle_delete(self):
         for token in [
@@ -2108,7 +2110,7 @@ class PluginServiceContractTests(unittest.TestCase):
             'static let repositoriesDefaultsKey = "yuetune.plugins.repositories"',
             'static let installedDefaultsKey = "yuetune.plugins.installed"',
             'static let pluginsFolderName = "plugins"',
-            'static let userAgent = "YueTune/1.3.0"',
+            'static let userAgent = "YueTune/1.3.1"',
             "var pluginsDirectory: URL",
             "func pluginDirectory(for id: String) -> URL",
             "func loadRepositories() -> [PluginRepository]",
@@ -2278,17 +2280,19 @@ class PluginStoreViewContractTests(unittest.TestCase):
             self.assertIn(token, self.view, token)
 
     def test_file_importer_accepts_codaplugin_and_zip(self):
+        source = self.view + self.settings + self.service_all()
         for token in [
             ".fileImporter(",
             'UTType(filenameExtension: "codaplugin")',
             "types.append(.zip)",
-            "allowedContentTypes: pluginFileTypes",
+            "allowedContentTypes: activeImportTypes",
+            "PluginStoreView.pluginFileTypes",
             'Label("从文件导入 .codaplugin / .zip", systemImage: "doc.badge.plus")',
             "handleFileImport",
             "model.importFile(url)",
             "startAccessingSecurityScopedResource",
         ]:
-            self.assertIn(token, self.view + self.service_all(), token)
+            self.assertIn(token, source, token)
 
     def service_all(self) -> str:
         return read("YueTune/Services/PluginService.swift")
@@ -2342,6 +2346,127 @@ class PluginProjectRegistrationTests(unittest.TestCase):
             source = read(rel)
             for label, pattern in patterns:
                 self.assertIsNone(pattern.search(source), f"{rel} contains {label}")
+
+
+def swift_brace_span(source: str, marker: str) -> tuple[int, int]:
+    """Return (open_brace_index, matching_close_brace_index) for `marker {`.
+
+    Skips string literals and comments so braces inside them do not confuse
+    the matcher. Raises AssertionError when the marker or braces are missing.
+    """
+    start = source.index(marker)
+    open_index = source.index("{", start)
+    depth = 0
+    i = open_index
+    in_string = False
+    in_line_comment = False
+    in_block_comment = False
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 1
+        elif in_string:
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                in_string = False
+        else:
+            if ch == "/" and nxt == "/":
+                in_line_comment = True
+                i += 1
+            elif ch == "/" and nxt == "*":
+                in_block_comment = True
+                i += 1
+            elif ch == '"':
+                in_string = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return open_index, i
+        i += 1
+    raise AssertionError(f"unbalanced braces after {marker!r}")
+
+
+class SettingsPresentationRegressionTests(unittest.TestCase):
+    """Regression for 1.3.1:「+ 添加插件源」tapping did nothing because `.sheet`
+    and `.fileImporter` modifiers were attached inside `Form` `Section` rows.
+    iOS silently drops presentations configured inside row content, so every
+    sheet / file importer must live at the outer `Form` container in
+    `SettingsView` and the embedded section views may only mutate shared
+    presentation state."""
+
+    def setUp(self):
+        self.settings = read("YueTune/Views/SettingsView.swift")
+        self.plugin = read("YueTune/Views/PluginStoreView.swift")
+        self.js = read("YueTune/Views/JSSourcesView.swift")
+
+    def test_settings_has_no_sheet_or_file_importer_inside_form_sections(self):
+        open_index, close_index = swift_brace_span(self.settings, "Form {")
+        form_body = self.settings[open_index:close_index + 1]
+        self.assertNotIn(".sheet(", form_body)
+        self.assertNotIn(".fileImporter(", form_body)
+        self.assertNotIn(".sheet(", self.settings[open_index:self.settings.index("Section")])
+
+    def test_settings_presents_exactly_one_sheet_item_and_one_file_importer(self):
+        code_only = strip_swift_noise(self.settings)
+        self.assertEqual(code_only.count(".sheet("), 1)
+        self.assertEqual(code_only.count(".fileImporter("), 1)
+        self.assertIn(".sheet(item: $presentation.sheet)", code_only)
+        self.assertIn("allowedContentTypes: activeImportTypes", code_only)
+        _, close_index = swift_brace_span(self.settings, "Form {")
+        outer_container = self.settings[close_index:]
+        self.assertIn(".sheet(item: $presentation.sheet)", outer_container)
+        self.assertIn(".fileImporter(", outer_container)
+
+    def test_embedded_section_views_never_own_sheets_or_file_importers(self):
+        for rel, source in [
+            ("YueTune/Views/PluginStoreView.swift", self.plugin),
+            ("YueTune/Views/JSSourcesView.swift", self.js),
+        ]:
+            self.assertNotIn(".sheet(", source, rel)
+            self.assertNotIn(".fileImporter(", source, rel)
+            self.assertIn("SettingsPresentation", source, rel)
+
+    def test_settings_owns_model_and_presentation_for_sections(self):
+        self.assertIn("@StateObject private var presentation = SettingsPresentation()", self.settings)
+        self.assertIn("@StateObject private var pluginModel = PluginStoreModel()", self.settings)
+        self.assertIn(".environmentObject(presentation)", self.settings)
+        self.assertIn(".environmentObject(pluginModel)", self.settings)
+        self.assertIn("PluginStoreView.handleFileImport(result, model: pluginModel, presentation: presentation)", self.settings)
+        self.assertIn("JSSourcesView.handleFileImport(result, library: library, presentation: presentation)", self.settings)
+
+    def test_plugin_section_buttons_set_shared_presentation_state(self):
+        for token in [
+            "presentation.sheet = .addPluginRepository",
+            "presentation.presentPluginFileImporter()",
+            "presentation.sheet = .pluginRepository(repository)",
+            "presentation.sheet = .pluginDetail(plugin)",
+        ]:
+            self.assertIn(token, self.plugin, token)
+        # the old buried state and modifiers are gone
+        self.assertNotIn("showAddSheet = true", self.plugin)
+        self.assertNotIn("showFileImporter = true", self.plugin)
+
+    def test_js_section_buttons_set_shared_presentation_state(self):
+        for token in [
+            "presentation.presentJSFileImporter()",
+            "presentation.sheet = .jsURLImport",
+            "presentation.sheet = .jsPasteEditor",
+            "presentation.sheet = .jsSourceDetail(script)",
+            "struct JSSourceURLImportSheet: View",
+            "struct JSSourcePasteSheet: View",
+        ]:
+            self.assertIn(token, self.js, token)
+        self.assertNotIn("showURLImport = true", self.js)
+        self.assertNotIn("showFileImporter = true", self.js)
 
 
 if __name__ == "__main__":

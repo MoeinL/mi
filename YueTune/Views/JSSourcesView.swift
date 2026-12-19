@@ -3,22 +3,13 @@ import UniformTypeIdentifiers
 
 /// Settings section content for importing and managing LX-style `.js` audio
 /// source scripts. Designed to live directly inside `SettingsView`'s `Form`.
+///
+/// Every sheet and the file importer are presented by `SettingsView` through
+/// the shared `SettingsPresentation`; this view only sets presentation state,
+/// so taps always present on real iOS hardware.
 struct JSSourcesView: View {
     @EnvironmentObject private var library: LibraryStore
-
-    @State private var showFileImporter = false
-    @State private var showURLImport = false
-    @State private var showPasteEditor = false
-    @State private var detailScript: JSSourceScript?
-
-    @State private var urlText = ""
-    @State private var isDownloading = false
-    @State private var downloadError: String?
-
-    @State private var pasteCode = ""
-
-    @State private var importErrorMessage = ""
-    @State private var showImportError = false
+    @EnvironmentObject private var presentation: SettingsPresentation
 
     var body: some View {
         Group {
@@ -47,18 +38,20 @@ struct JSSourcesView: View {
 
             Menu {
                 Button {
-                    showFileImporter = true
+                    presentation.presentJSFileImporter()
                 } label: {
                     Label("从文件导入", systemImage: "doc.badge.plus")
                 }
                 Button {
-                    downloadError = nil
-                    showURLImport = true
+                    presentation.jsDownloadError = nil
+                    presentation.jsURLText = ""
+                    presentation.sheet = .jsURLImport
                 } label: {
                     Label("从 URL 下载导入", systemImage: "link")
                 }
                 Button {
-                    showPasteEditor = true
+                    presentation.jsPasteCode = ""
+                    presentation.sheet = .jsPasteEditor
                 } label: {
                     Label("粘贴脚本代码", systemImage: "square.and.pencil")
                 }
@@ -66,28 +59,16 @@ struct JSSourcesView: View {
                 Label("导入脚本", systemImage: "plus.circle.fill")
             }
         }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [UTType(filenameExtension: "js") ?? .plainText, .plainText, .sourceCode],
-            allowsMultipleSelection: false
-        ) { result in
-            handleFileImport(result)
+    }
+
+    static var scriptFileTypes: [UTType] {
+        var types: [UTType] = []
+        if let jsType = UTType(filenameExtension: "js") {
+            types.append(jsType)
         }
-        .sheet(isPresented: $showURLImport) {
-            urlImportSheet
-        }
-        .sheet(isPresented: $showPasteEditor) {
-            pasteEditorSheet
-        }
-        .sheet(item: $detailScript) { script in
-            JSSourceDetailView(scriptID: script.id)
-                .environmentObject(library)
-        }
-        .alert("导入失败", isPresented: $showImportError) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(importErrorMessage)
-        }
+        types.append(.plainText)
+        types.append(.sourceCode)
+        return types
     }
 
     // MARK: - Rows
@@ -111,7 +92,7 @@ struct JSSourcesView: View {
             .buttonStyle(.plain)
 
             Button {
-                detailScript = script
+                presentation.sheet = .jsSourceDetail(script)
             } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -203,77 +184,67 @@ struct JSSourcesView: View {
 
     // MARK: - Import methods
 
-    private func handleFileImport(_ result: Result<[URL], Error>) {
+    /// Handles the shared `.fileImporter` result from `SettingsView`.
+    static func handleFileImport(
+        _ result: Result<[URL], Error>,
+        library: LibraryStore,
+        presentation: SettingsPresentation
+    ) {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            importScriptFile(url)
+            importScriptFile(url, library: library, presentation: presentation)
         case .failure(let error):
-            importErrorMessage = "无法选择文件：\(error.localizedDescription)"
-            showImportError = true
+            presentation.jsImportErrorMessage = "无法选择文件：\(error.localizedDescription)"
+            presentation.showJSImportError = true
         }
     }
 
-    private func importScriptFile(_ url: URL) {
+    static func importScriptFile(
+        _ url: URL,
+        library: LibraryStore,
+        presentation: SettingsPresentation
+    ) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
         }
         do {
             let code = try String(contentsOf: url, encoding: .utf8)
-            importCode(code, sourceURL: nil)
+            importCode(code, sourceURL: nil, library: library, presentation: presentation)
         } catch {
-            importErrorMessage = "无法读取文件：\(error.localizedDescription)"
-            showImportError = true
+            presentation.jsImportErrorMessage = "无法读取文件：\(error.localizedDescription)"
+            presentation.showJSImportError = true
         }
     }
 
-    private func importCode(_ code: String, sourceURL: String?) {
+    static func importCode(
+        _ code: String,
+        sourceURL: String?,
+        library: LibraryStore,
+        presentation: SettingsPresentation
+    ) {
         guard library.importJSSource(code: code, sourceURL: sourceURL) != nil else {
-            importErrorMessage = "脚本内容为空"
-            showImportError = true
+            presentation.jsImportErrorMessage = "脚本内容为空"
+            presentation.showJSImportError = true
             return
         }
     }
+}
 
-    private func downloadAndImport() {
-        let link = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !link.isEmpty else { return }
-        isDownloading = true
-        downloadError = nil
-        Task {
-            do {
-                let code = try await JSSourceEngine.downloadScript(from: link)
-                await MainActor.run {
-                    isDownloading = false
-                    showURLImport = false
-                    urlText = ""
-                    importCode(code, sourceURL: link)
-                }
-            } catch {
-                await MainActor.run {
-                    isDownloading = false
-                    downloadError = error.localizedDescription
-                }
-            }
-        }
-    }
+// MARK: - URL import sheet
 
-    private func pasteAndImport() {
-        let code = pasteCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { return }
-        showPasteEditor = false
-        pasteCode = ""
-        importCode(code, sourceURL: nil)
-    }
+/// "从 URL 下载导入" sheet presented by `SettingsView`.
+struct JSSourceURLImportSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject var presentation: SettingsPresentation
+    @Environment(\.dismiss) private var dismiss
 
-    // MARK: - Sheets
-
-    private var urlImportSheet: some View {
+    var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://example.com/source.js", text: $urlText)
+                    TextField("https://example.com/source.js", text: $presentation.jsURLText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -288,7 +259,7 @@ struct JSSourcesView: View {
                         downloadAndImport()
                     } label: {
                         HStack(spacing: 8) {
-                            if isDownloading {
+                            if presentation.jsIsDownloading {
                                 ProgressView()
                                     .controlSize(.small)
                                 Text("下载中…")
@@ -297,9 +268,9 @@ struct JSSourcesView: View {
                             }
                         }
                     }
-                    .disabled(isDownloading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(presentation.jsIsDownloading || presentation.jsURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                    if let message = downloadError {
+                    if let message = presentation.jsDownloadError {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
                             .foregroundStyle(.red)
@@ -311,24 +282,56 @@ struct JSSourcesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showURLImport = false }
+                    Button("取消") { dismiss() }
                 }
             }
         }
     }
 
-    private var pasteEditorSheet: some View {
+    private func downloadAndImport() {
+        let link = presentation.jsURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { return }
+        presentation.jsIsDownloading = true
+        presentation.jsDownloadError = nil
+        Task {
+            do {
+                let code = try await JSSourceEngine.downloadScript(from: link)
+                await MainActor.run {
+                    presentation.jsIsDownloading = false
+                    presentation.jsURLText = ""
+                    JSSourcesView.importCode(code, sourceURL: link, library: library, presentation: presentation)
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    presentation.jsIsDownloading = false
+                    presentation.jsDownloadError = error.localizedDescription
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Paste sheet
+
+/// "粘贴脚本代码" sheet presented by `SettingsView`.
+struct JSSourcePasteSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject var presentation: SettingsPresentation
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    if pasteCode.isEmpty {
+                    if presentation.jsPasteCode.isEmpty {
                         Text("在这里粘贴完整的 .js 音源脚本代码")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 20)
                     }
-                    TextEditor(text: $pasteCode)
+                    TextEditor(text: $presentation.jsPasteCode)
                         .font(.system(size: 12, design: .monospaced))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -340,14 +343,22 @@ struct JSSourcesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showPasteEditor = false }
+                    Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("导入") { pasteAndImport() }
-                        .disabled(pasteCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(presentation.jsPasteCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
+    }
+
+    private func pasteAndImport() {
+        let code = presentation.jsPasteCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return }
+        presentation.jsPasteCode = ""
+        JSSourcesView.importCode(code, sourceURL: nil, library: library, presentation: presentation)
+        dismiss()
     }
 }
 

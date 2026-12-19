@@ -1,13 +1,94 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Every sheet that `SettingsView` can present. A single `.sheet(item:)` on
+/// the outer `Form` container switches on this route, so no presentation
+/// modifier ever lives inside a `Form` `Section` row (iOS silently drops
+/// sheets and file importers attached inside `Section` content).
+enum SettingsSheetRoute: Identifiable {
+    case sourceEditor(CustomMusicSource?)
+    case addPluginRepository
+    case pluginRepository(PluginRepository)
+    case pluginDetail(InstalledPlugin)
+    case jsURLImport
+    case jsPasteEditor
+    case jsSourceDetail(JSSourceScript)
+
+    var id: String {
+        switch self {
+        case .sourceEditor(let source):
+            return "source-editor-\(source?.id.uuidString ?? "new")"
+        case .addPluginRepository:
+            return "add-plugin-repository"
+        case .pluginRepository(let repository):
+            return "plugin-repository-\(repository.id.uuidString)"
+        case .pluginDetail(let plugin):
+            return "plugin-detail-\(plugin.id)"
+        case .jsURLImport:
+            return "js-url-import"
+        case .jsPasteEditor:
+            return "js-paste-editor"
+        case .jsSourceDetail(let script):
+            return "js-source-detail-\(script.id.uuidString)"
+        }
+    }
+}
+
+/// Which file import flow the shared `.fileImporter` is currently running.
+enum SettingsFileImportKind {
+    case pluginPackage
+    case jsScript
+}
+
+/// Alert payload surfaced at the outer `SettingsView` container.
+struct SettingsAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
+/// Shared presentation state owned by `SettingsView`. Section views embedded
+/// in the settings `Form` (`PluginStoreView`, `JSSourcesView`) only mutate
+/// this object; the single `.sheet(item:)` and `.fileImporter(...)` live at
+/// the outer container in `SettingsView` so every button presents reliably.
+final class SettingsPresentation: ObservableObject {
+    @Published var sheet: SettingsSheetRoute?
+    @Published var alert: SettingsAlert?
+
+    @Published var fileImportKind: SettingsFileImportKind = .pluginPackage
+    @Published var showFileImporter = false
+
+    // Plugin store package import feedback.
+    @Published var isImportingPlugin = false
+
+    // JS source import feedback.
+    @Published var jsImportErrorMessage = ""
+    @Published var showJSImportError = false
+    @Published var jsURLText = ""
+    @Published var jsIsDownloading = false
+    @Published var jsDownloadError: String?
+    @Published var jsPasteCode = ""
+
+    func presentPluginFileImporter() {
+        fileImportKind = .pluginPackage
+        showFileImporter = true
+    }
+
+    func presentJSFileImporter() {
+        fileImportKind = .jsScript
+        showFileImporter = true
+    }
+}
 
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
+    @StateObject private var presentation = SettingsPresentation()
+    @StateObject private var pluginModel = PluginStoreModel()
+
     @State private var showClearConfirm = false
     @State private var clearedNotice = false
-    @State private var showSourceEditor = false
-    @State private var editingSource: CustomMusicSource?
 
     var body: some View {
         NavigationStack {
@@ -105,7 +186,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.3.0 (6)").foregroundStyle(.secondary)
+                        Text("1.3.1 (7)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")
@@ -123,6 +204,8 @@ struct SettingsView: View {
                     .padding(.vertical, 2)
                 }
             }
+            .environmentObject(presentation)
+            .environmentObject(pluginModel)
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -130,9 +213,28 @@ struct SettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showSourceEditor) {
-                CustomSourceEditorView(existing: editingSource)
-                    .environmentObject(library)
+            .sheet(item: $presentation.sheet) { route in
+                sheetContent(for: route)
+            }
+            .fileImporter(
+                isPresented: $presentation.showFileImporter,
+                allowedContentTypes: activeImportTypes,
+                allowsMultipleSelection: false
+            ) { result in
+                handleFileImport(result)
+            }
+            .alert(
+                presentation.alert?.title ?? "",
+                isPresented: Binding(
+                    get: { presentation.alert != nil },
+                    set: { newValue in
+                        if !newValue { presentation.alert = nil }
+                    }
+                )
+            ) {
+                Button("好", role: .cancel) { presentation.alert = nil }
+            } message: {
+                Text(presentation.alert?.message ?? "")
             }
             .confirmationDialog("清除播放缓存与最近播放？", isPresented: $showClearConfirm, titleVisibility: .visible) {
                 Button("清除", role: .destructive) {
@@ -146,14 +248,54 @@ struct SettingsView: View {
         }
     }
 
+    private var activeImportTypes: [UTType] {
+        switch presentation.fileImportKind {
+        case .pluginPackage:
+            return PluginStoreView.pluginFileTypes
+        case .jsScript:
+            return JSSourcesView.scriptFileTypes
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(for route: SettingsSheetRoute) -> some View {
+        switch route {
+        case .sourceEditor(let editingSource):
+            CustomSourceEditorView(existing: editingSource)
+                .environmentObject(library)
+        case .addPluginRepository:
+            AddPluginRepositorySheet(model: pluginModel)
+        case .pluginRepository(let repository):
+            PluginRepositoryDetailView(repositoryID: repository.id, model: pluginModel)
+        case .pluginDetail(let plugin):
+            PluginDetailView(pluginID: plugin.id, model: pluginModel)
+        case .jsURLImport:
+            JSSourceURLImportSheet(presentation: presentation)
+                .environmentObject(library)
+        case .jsPasteEditor:
+            JSSourcePasteSheet(presentation: presentation)
+                .environmentObject(library)
+        case .jsSourceDetail(let script):
+            JSSourceDetailView(scriptID: script.id)
+                .environmentObject(library)
+        }
+    }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        switch presentation.fileImportKind {
+        case .pluginPackage:
+            PluginStoreView.handleFileImport(result, model: pluginModel, presentation: presentation)
+        case .jsScript:
+            JSSourcesView.handleFileImport(result, library: library, presentation: presentation)
+        }
+    }
+
     private func addSource() {
-        editingSource = nil
-        showSourceEditor = true
+        presentation.sheet = .sourceEditor(nil)
     }
 
     private func edit(_ source: CustomMusicSource) {
-        editingSource = source
-        showSourceEditor = true
+        presentation.sheet = .sourceEditor(source)
     }
 
     private func sourceRow(_ option: MusicSourceOption) -> some View {
