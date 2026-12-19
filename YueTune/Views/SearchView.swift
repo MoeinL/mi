@@ -9,6 +9,7 @@ struct SearchView: View {
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var pluginSources: [PluginSearchSource] = []
 
     private let suggestions = ["周杰伦", "Taylor Swift", "久石让", "Coldplay", "坂本龙一", "邓紫棋"]
 
@@ -17,6 +18,7 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 searchField
                 sourceBadge
+                sourceSelector
                 ScrollView {
                     content
                         .padding(.top, 10)
@@ -29,6 +31,10 @@ struct SearchView: View {
             .navigationBarTitleDisplayMode(.large)
             .onChange(of: query) { newValue in
                 scheduleSearch(newValue)
+            }
+            .task { await loadPluginSources() }
+            .onReceive(NotificationCenter.default.publisher(for: .pluginStoreDidChange)) { _ in
+                Task { await loadPluginSources() }
             }
             .onDisappear { searchTask?.cancel() }
         }
@@ -65,17 +71,124 @@ struct SearchView: View {
     }
 
     private var sourceBadge: some View {
-        HStack {
+        HStack(spacing: 8) {
             Label(activeSourceLabel, systemImage: library.sourceOption.symbolName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let resolver = resolverPlugin {
+                Label("播放解析 · \(resolver.name)", systemImage: "wand.and.stars")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
     }
 
+    private var resolverPlugin: PluginSearchSource? {
+        pluginSources.first(where: { $0.canResolve && !$0.canSearch })
+    }
+
+    private var sourceSelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                sourceChip(
+                    title: "Audius",
+                    symbol: "waveform",
+                    active: library.activePluginID == nil && library.sourceOption == .automatic && !(library.activeJSSource?.isEnabled ?? false)
+                ) {
+                    library.clearPluginSource()
+                    library.deactivateJSSource()
+                    library.selectBuiltInSource(.automatic)
+                }
+                sourceChip(
+                    title: "iTunes",
+                    symbol: "music.note",
+                    active: library.activePluginID == nil && library.sourceOption == .itunes && !(library.activeJSSource?.isEnabled ?? false)
+                ) {
+                    library.clearPluginSource()
+                    library.deactivateJSSource()
+                    library.selectBuiltInSource(.itunes)
+                }
+                if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
+                    sourceChip(
+                        title: source.displayName,
+                        symbol: "curlybraces",
+                        active: library.activePluginID == nil && library.sourceOption == .custom && !(library.activeJSSource?.isEnabled ?? false)
+                    ) {
+                        library.clearPluginSource()
+                        library.deactivateJSSource()
+                        library.selectCustomSource(source)
+                    }
+                }
+                if let jsSource = library.activeJSSource, jsSource.isEnabled {
+                    sourceChip(title: jsSource.name, symbol: "curlybraces", active: library.activePluginID == nil) {
+                        library.clearPluginSource()
+                    }
+                }
+                ForEach(pluginSources) { plugin in
+                    let active = library.activePluginID == plugin.id
+                    Button {
+                        if plugin.canSearch {
+                            library.selectPluginSource(plugin.id)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: plugin.canSearch ? "puzzlepiece.extension.fill" : "wand.and.stars")
+                                .font(.caption.weight(.semibold))
+                            Text(plugin.canSearch ? plugin.name : "\(plugin.name) · 解析")
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(active ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: Capsule())
+                        .foregroundStyle(active ? Color.white : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!plugin.canSearch)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 2)
+        }
+        .padding(.top, 6)
+    }
+
+    private func sourceChip(title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.caption.weight(.semibold))
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(active ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: Capsule())
+            .foregroundStyle(active ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func loadPluginSources() async {
+        let sources = await PluginService.shared.searchSources()
+        await MainActor.run {
+            pluginSources = sources
+            if let id = library.activePluginID,
+               !sources.contains(where: { $0.id == id && $0.canSearch }) {
+                library.clearPluginSource()
+            }
+        }
+    }
+
     private var activeSourceLabel: String {
+        if let pluginID = library.activePluginID,
+           let plugin = pluginSources.first(where: { $0.id == pluginID && $0.canSearch }) {
+            return "插件 · \(plugin.name)"
+        }
         if let jsSource = library.activeJSSource, jsSource.isEnabled {
             return "JS 音源 · \(jsSource.name)"
         }
@@ -191,6 +304,7 @@ struct SearchView: View {
         isSearching = true
         let option = library.sourceOption
         let customSource = library.activeCustomSource
+        let pluginID = library.activePluginID
         searchTask = Task {
             if !immediate {
                 try? await Task.sleep(nanoseconds: 350_000_000)
@@ -201,7 +315,8 @@ struct SearchView: View {
                     term: term,
                     limit: 25,
                     option: option,
-                    customSource: customSource
+                    customSource: customSource,
+                    pluginID: pluginID
                 )
                 if Task.isCancelled { return }
                 await MainActor.run {
@@ -213,14 +328,30 @@ struct SearchView: View {
                 }
             } catch {
                 if Task.isCancelled { return }
+                let readable = SearchView.readableError(error)
                 await MainActor.run {
                     if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term {
                         self.results = []
-                        self.errorMessage = "搜索失败，请检查网络或音源设置"
+                        self.errorMessage = readable
                         self.isSearching = false
                     }
                 }
             }
         }
+    }
+
+    /// Surfaces the plugin's exact readable message (e.g. login required) instead
+    /// of pretending an auth-required plugin returned zero songs.
+    private static func readableError(_ error: Error) -> String {
+        if let hostError = error as? PluginHostError {
+            if hostError.isAuthRequired {
+                return "\(hostError.message)\n请到「设置 → 插件详情 → 账号登录」完成登录"
+            }
+            return hostError.message
+        }
+        if let local = error as? LocalizedError, let description = local.errorDescription, !description.isEmpty {
+            return description
+        }
+        return "搜索失败，请检查网络或音源设置"
     }
 }

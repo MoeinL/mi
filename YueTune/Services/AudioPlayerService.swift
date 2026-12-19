@@ -214,12 +214,26 @@ final class AudioPlayerService: NSObject, ObservableObject {
         }
     }
 
-    private func failPlayback() {
-        playbackError = "播放失败，请检查网络后重试"
+    private func failPlayback(message: String? = nil) {
+        playbackError = message ?? "播放失败，请检查网络后重试"
         wantsPlayback = false
         isPlaying = false
         clearBuffering()
         updateNowPlaying()
+    }
+
+    /// Surfaces the plugin's exact readable message (login required, no stream, ...).
+    private static func readablePluginError(_ error: Error) -> String {
+        if let hostError = error as? PluginHostError {
+            if hostError.isAuthRequired {
+                return "\(hostError.message)\n请到「设置 → 插件详情 → 账号登录」完成登录"
+            }
+            return hostError.message
+        }
+        if let local = error as? LocalizedError, let description = local.errorDescription, !description.isEmpty {
+            return description
+        }
+        return "播放失败，请检查网络后重试"
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
@@ -496,6 +510,55 @@ final class AudioPlayerService: NSObject, ObservableObject {
         loadToken = token
         let hasDirectStream = !(track.streamURL ?? "").isEmpty
 
+        if !track.isLocal, let pluginID = track.sourcePluginID, !pluginID.isEmpty {
+            currentTrack = track
+            currentTime = startAt
+            duration = track.duration ?? 0
+            resetLyrics()
+            isPlaying = false
+            playbackError = nil
+            wantsPlayback = autoplay
+            clearBuffering()
+            remoteArtwork = nil
+            if autoplay {
+                isBuffering = true
+                beginSlowBufferingWatch()
+            }
+            updateNowPlaying()
+            loadArtwork(for: track)
+            loadLyrics(for: track)
+            persistState()
+
+            jsResolveTask = Task { [weak self] in
+                var resolvedURL: URL?
+                var failureMessage: String?
+                do {
+                    resolvedURL = try await PluginService.shared.resolveStreamURL(pluginID: pluginID, track: track)
+                } catch {
+                    failureMessage = AudioPlayerService.readablePluginError(error)
+                    resolvedURL = await PluginService.shared.resolveWithResolverPlugins(track: track)
+                }
+                if Task.isCancelled { return }
+                if resolvedURL == nil {
+                    resolvedURL = await PluginService.shared.resolveWithResolverPlugins(track: track)
+                }
+                await MainActor.run {
+                    guard let self, self.loadToken == token else { return }
+                    if let url = resolvedURL {
+                        var playable = track
+                        playable.streamURL = url.absoluteString
+                        self.startPlayback(track: playable, autoplay: autoplay, startAt: startAt)
+                    } else if hasDirectStream {
+                        self.startPlayback(track: track, autoplay: autoplay, startAt: startAt)
+                    } else {
+                        self.player.pause()
+                        self.failPlayback(message: failureMessage)
+                    }
+                }
+            }
+            return
+        }
+
         if !track.isLocal,
            let activeScript = JSSourceEngine.shared.activeScriptSnapshot(),
            activeScript.isEnabled {
@@ -626,7 +689,13 @@ final class AudioPlayerService: NSObject, ObservableObject {
         }
         lyricsLoading = true
         lyricTask = Task { [weak self] in
-            let raw = await LyricsService.fetchLyrics(for: track)
+            var raw: String?
+            if let pluginID = track.sourcePluginID, !pluginID.isEmpty {
+                raw = await PluginService.shared.fetchLyrics(pluginID: pluginID, track: track)
+            }
+            if raw == nil {
+                raw = await LyricsService.fetchLyrics(for: track)
+            }
             let lines = raw.map { LRCParser.parse($0) } ?? []
             guard !Task.isCancelled else { return }
             await MainActor.run {

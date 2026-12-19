@@ -35,6 +35,13 @@ final class LibraryStore: ObservableObject {
     }
     @Published var jsSourceStatuses: [UUID: JSSourceStatus] = [:]
     @Published var sourceOption: MusicSourceOption = .automatic { didSet { save() } }
+    /// Installed `.codaplugin` chosen as the search source (overrides `sourceOption`).
+    @Published var activePluginID: String? {
+        didSet {
+            guard !isLoading else { return }
+            persistActivePluginID()
+        }
+    }
     @Published var lyricsEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(lyricsEnabled, forKey: LibraryStore.lyricsDefaultsKey)
@@ -48,6 +55,7 @@ final class LibraryStore: ObservableObject {
     static let legacyCustomAPIURLDefaultsKey = "yuetune.custom.apiURL"
     static let jsSourcesDefaultsKey = "yuetune.js.sources"
     static let activeJSSourceDefaultsKey = "yuetune.js.activeSourceID"
+    static let activePluginDefaultsKey = "yuetune.plugins.activeSourceID"
     static let jsSourcesFolderName = "js-sources"
 
     private var isLoading = false
@@ -99,6 +107,25 @@ final class LibraryStore: ObservableObject {
         }
         let legacyDefaultsURL = UserDefaults.standard.string(forKey: LibraryStore.legacyCustomAPIURLDefaultsKey)
         migrateLegacyCustomSourceIfNeeded(from: [legacySnapshotURL, legacyDefaultsURL])
+        if let savedPluginID = UserDefaults.standard.string(forKey: LibraryStore.activePluginDefaultsKey), !savedPluginID.isEmpty {
+            activePluginID = savedPluginID
+        }
+    }
+
+    private func persistActivePluginID() {
+        if let id = activePluginID, !id.isEmpty {
+            UserDefaults.standard.set(id, forKey: LibraryStore.activePluginDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: LibraryStore.activePluginDefaultsKey)
+        }
+    }
+
+    func selectPluginSource(_ id: String) {
+        activePluginID = id
+    }
+
+    func clearPluginSource() {
+        activePluginID = nil
     }
 
     private func loadCustomSources() {

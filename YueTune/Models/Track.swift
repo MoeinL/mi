@@ -14,6 +14,10 @@ struct Track: Identifiable, Codable, Hashable {
     var sourcePlatform: String?
     /// Optional platform-specific track id (songmid / hash / id) when known.
     var sourceID: String?
+    /// Id of the installed `.codaplugin` that provided this track.
+    var sourcePluginID: String?
+    /// Raw JSON of the plugin's own song object, used for playback/lyrics calls.
+    var sourceItemJSON: String?
 
     init(
         id: String,
@@ -25,7 +29,9 @@ struct Track: Identifiable, Codable, Hashable {
         duration: Double? = nil,
         isLocal: Bool = false,
         sourcePlatform: String? = nil,
-        sourceID: String? = nil
+        sourceID: String? = nil,
+        sourcePluginID: String? = nil,
+        sourceItemJSON: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -37,6 +43,8 @@ struct Track: Identifiable, Codable, Hashable {
         self.isLocal = isLocal
         self.sourcePlatform = sourcePlatform
         self.sourceID = sourceID
+        self.sourcePluginID = sourcePluginID
+        self.sourceItemJSON = sourceItemJSON
     }
 
     var durationText: String {

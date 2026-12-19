@@ -43,8 +43,12 @@ enum MusicSourceService {
         term: String,
         limit: Int,
         option: MusicSourceOption,
-        customSource: CustomMusicSource?
+        customSource: CustomMusicSource?,
+        pluginID: String? = nil
     ) async throws -> [Track] {
+        if let pluginID, !pluginID.isEmpty {
+            return try await PluginService.shared.search(pluginID: pluginID, query: term, limit: limit).deduplicated()
+        }
         let tracks: [Track]
         switch option {
         case .itunes:

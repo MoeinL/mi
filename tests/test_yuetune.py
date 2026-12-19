@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.3.1"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "7"', text)
+        self.assertIn('MARKETING_VERSION: "1.4.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "8"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -184,10 +184,13 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Views/LyricsView.swift",
         "Views/MiniPlayerBar.swift",
         "Views/NowPlayingView.swift",
+        "Views/PluginAccountView.swift",
         "Views/PluginStoreView.swift",
         "Views/RootView.swift",
         "Views/SearchView.swift",
         "Views/SettingsView.swift",
+        "Services/PluginHostSupport.swift",
+        "Services/PluginWebViewHost.swift",
     ]
 
     def test_expected_swift_files_exist(self):
@@ -391,7 +394,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.3.1 (7)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.4.0 (8)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -590,8 +593,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.3.1;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 7;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.4.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 8;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -627,7 +630,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.3.1", readme)
+        self.assertIn("1.4.0", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -1176,13 +1179,13 @@ class CustomSourceParsingTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.source)
 
 
-class Version131ContractTests(unittest.TestCase):
+class Version140ContractTests(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertIn('MARKETING_VERSION: "1.3.1"', read("project.yml"))
-        self.assertIn('CURRENT_PROJECT_VERSION: "7"', read("project.yml"))
+        self.assertIn('MARKETING_VERSION: "1.4.0"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "8"', read("project.yml"))
         pbx = read("NOCTRA.xcodeproj/project.pbxproj")
-        self.assertEqual(pbx.count("MARKETING_VERSION = 1.3.1;"), 2)
-        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 7;"), 2)
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.4.0;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 8;"), 2)
         for name in [
             "CustomMusicSource.swift",
             "JSSourceEngine.swift",
@@ -1192,13 +1195,17 @@ class Version131ContractTests(unittest.TestCase):
             "ZipExtractor.swift",
             "PluginService.swift",
             "PluginStoreView.swift",
+            "PluginHostSupport.swift",
+            "PluginWebViewHost.swift",
+            "PluginAccountView.swift",
         ]:
             self.assertIn(f"{name} in Sources", pbx, name)
-        self.assertIn("1.3.1 (7)", read("YueTune/Views/SettingsView.swift"))
-        self.assertIn("YueTune/1.3.1 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertIn("1.4.0 (8)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.4.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertIn("YueTune/1.4.0", read("YueTune/Services/PluginService.swift"))
         readme = read("README.md")
-        self.assertIn("1.3.1", readme)
-        self.assertIn("Build 7", readme)
+        self.assertIn("1.4.0", readme)
+        self.assertIn("Build 8", readme)
         self.assertIn("自定义音乐源", readme)
         self.assertIn("JS 音源脚本", readme)
         self.assertIn("插件源与插件", readme)
@@ -1220,6 +1227,7 @@ class Version131ContractTests(unittest.TestCase):
             self.assertNotIn("1.1.2", source, rel)
             self.assertNotIn("1.2.0", source, rel)
             self.assertNotIn("1.3.0", source, rel)
+            self.assertNotIn("1.3.1", source, rel)
 
 
 # ---------------------------------------------------------------------------
@@ -1532,7 +1540,7 @@ class JSSourceEngineContractTests(unittest.TestCase):
             "static func downloadScript(from urlString: String) async throws -> String",
             "URLSession.shared.data(for: request)",
             "HTTP \\(http.statusCode)",
-            "YueTune/1.3.1",
+            "YueTune/1.4.0",
         ]:
             self.assertIn(token, self.engine, token)
 
@@ -2110,7 +2118,7 @@ class PluginServiceContractTests(unittest.TestCase):
             'static let repositoriesDefaultsKey = "yuetune.plugins.repositories"',
             'static let installedDefaultsKey = "yuetune.plugins.installed"',
             'static let pluginsFolderName = "plugins"',
-            'static let userAgent = "YueTune/1.3.1"',
+            'static let userAgent = "YueTune/1.4.0"',
             "var pluginsDirectory: URL",
             "func pluginDirectory(for id: String) -> URL",
             "func loadRepositories() -> [PluginRepository]",
@@ -2145,17 +2153,16 @@ class PluginServiceContractTests(unittest.TestCase):
             "context.evaluateScript",
             "URLSession",
             "HTTPURLResponse",
-            "__ytPFetchStart",
-            "__ytPFetchComplete",
-            "__ytPFetchCancel",
+            "__ytPHost",
+            "__ytPAsyncStart",
+            "__ytPAsyncComplete",
+            "__ytPCapDone",
             "__ytPLog",
             "__ytPSetTimer",
             "__ytPClearTimer",
-            "__ytPBtoa",
-            "__ytPAtob",
-            "__ytPMd5",
             "__ytPReadFile",
-            "__ytPHost",
+            "__ytInvokeCapability",
+            "__ytDescribeSources",
             "globalThis.fetch",
             "globalThis.console",
             "globalThis.module = { exports: {} }",
@@ -2168,18 +2175,19 @@ class PluginServiceContractTests(unittest.TestCase):
             "globalThis.__ytRunActivate",
             "globalThis.__ytPluginInfo",
             "module.exports.activate",
-            "mod.activate(globalThis.__ytHost)",
-            "function makeHostProxy(path)",
-            'case "sources.register":',
-            'case "i18n.language":',
-            'case "storage.get":',
-            'case "storage.set":',
+            "mod.activate(globalThis.coda)",
             "globalThis.require",
-            "new PQResponse",
+            "sourcesApi.error",
+            "register: function (registration)",
+            "codec: codecApi",
+            "crypto: cryptoApi",
+            "storage: storageApi",
+            "secrets: secretsApi",
+            "files: filesApi",
+            "ui: uiApi",
             "static let maxLogs = 200",
             "func logsSnapshot() -> [String]",
             "func verify() async -> PluginVerifyResult",
-            "宿主接口未提供：coda.",
             "验证通过：导出",
             "脚本未导出 activate，也未注册 lx 处理器",
         ]:
@@ -2467,6 +2475,257 @@ class SettingsPresentationRegressionTests(unittest.TestCase):
             self.assertIn(token, self.js, token)
         self.assertNotIn("showURLImport = true", self.js)
         self.assertNotIn("showFileImporter = true", self.js)
+
+
+class PluginHostRuntimeContractTests(unittest.TestCase):
+    def setUp(self):
+        self.service = read("YueTune/Services/PluginService.swift")
+        self.support = read("YueTune/Services/PluginHostSupport.swift")
+        self.web = read("YueTune/Services/PluginWebViewHost.swift")
+        self.models = read("YueTune/Models/PluginModels.swift")
+        self.account = read("YueTune/Views/PluginAccountView.swift")
+
+    def test_prelude_exposes_full_clean_room_host_api(self):
+        for token in [
+            "net: netApi",
+            "fetch: function (url, init)",
+            "upload: function (url, init)",
+            "makeHeaders",
+            "getSetCookie",
+            "arrayBuffer",
+            "bytes: function",
+            "text: function",
+            "json: function",
+            "codec: codecApi",
+            "codecApi",
+            "utf8:",
+            "hex:",
+            "base64:",
+            "concat: function",
+            "crypto: cryptoApi",
+            "cryptoApi",
+            "hmacSha1",
+            "hmacSha256",
+            "randomBytes",
+            "uuid: function",
+            "aes: {",
+            "storage: storageApi",
+            "storageApi",
+            "secrets: secretsApi",
+            "secretsApi",
+            "legacy: function",
+            "files: filesApi",
+            "filesApi",
+            "describe: function",
+            "ui: uiApi",
+            "uiApi",
+            "openPage: function",
+            "openWebSession: function",
+            "page.evaluate",
+            "page.runScript",
+            "page.cookies",
+            "page.show",
+            "page.hide",
+            "page.load",
+            "page.close",
+            "sources: sourcesApi",
+            "register: function (registration)",
+            "error: function (code, message, details)",
+            "__ytInvokeCapability",
+            "__ytDescribeSources",
+        ]:
+            self.assertIn(token, self.service, token)
+
+    def test_swift_host_support_implements_storage_secrets_crypto_http_files(self):
+        for token in [
+            "PluginKeyValueStore",
+            "PluginSecretStore",
+            "SecItemCopyMatching",
+            "SecItemUpdate",
+            "deleteAll(pluginID:",
+            "PluginCrypto",
+            "Insecure.MD5",
+            "Insecure.SHA1",
+            "SHA256.hash",
+            "HMAC<SHA256>",
+            "kCCAlgorithmAES",
+            "kCCOptionPKCS7Padding",
+            "kCCOptionECBMode",
+            "PluginCookieJar",
+            "PluginHTTPDelegate",
+            "willPerformHTTPRedirection",
+            "splitSetCookieHeader",
+            "PluginFileHandleStore",
+            "audioExtensions",
+        ]:
+            self.assertIn(token, self.support, token)
+        for token in ["httpShouldSetCookies = false", "httpCookieStorage = nil", "PluginService.userAgent", "redirect", "manual", "setCookies"]:
+            self.assertIn(token, self.service, token)
+
+    def test_plugin_service_routes_search_playback_lyrics_discover_and_auth(self):
+        for token in [
+            "func activePlugins() -> [InstalledPlugin]",
+            "func searchSources() async -> [PluginSearchSource]",
+            "func search(pluginID: String, query: String, limit: Int = 25) async throws -> [Track]",
+            "func resolveStreamURL(pluginID: String, track: Track) async throws -> URL?",
+            "func resolveAudioSource(",
+            "func resolveWithResolverPlugins(track: Track) async -> URL?",
+            "func fetchLyrics(pluginID: String, track: Track) async -> String?",
+            "func discoverShelves() async -> [PluginDiscoverShelf]",
+            "func createQr(pluginID: String) async throws -> PluginQrChallenge",
+            "func checkLogin(pluginID: String, key: String) async throws -> PluginLoginCheck",
+            "func sendSmsCode(pluginID: String, phone: String, countryCode: String) async throws -> Int",
+            "func smsLogin(pluginID: String, phone: String, countryCode: String, code: String) async throws -> PluginLoginResult",
+            "func webLogin(pluginID: String) async throws -> PluginLoginResult",
+            "func logout(pluginID: String) async",
+            "host.credentials",
+            "qualityOptions",
+            "getAudioSource",
+            "getToplists",
+            "getHomeFeed",
+            "getToplistPreview",
+            "getPlaylistDetail",
+            "restoreSession",
+            "__ytInvokeCapability",
+            "__ytPCapDone",
+            "__ytPAsyncStart",
+            "__ytPAsyncComplete",
+            "isAuthRequired",
+        ]:
+            self.assertIn(token, self.service, token)
+
+    def test_webview_host_bridges_open_page_and_web_sign_in(self):
+        for token in [
+            "import WebKit",
+            "WKWebView",
+            "WKScriptMessageHandler",
+            "WKWebsiteDataStore.nonPersistent",
+            "httpCookieStore.getAllCookies",
+            "codaFetch",
+            "ytPageFetch",
+            "__ytBridgeResolve",
+            "callAsyncJavaScript",
+            "openPage(",
+            "openWebSession(",
+            "finishCookieName",
+            "handleDone",
+            "PluginWebSession",
+        ]:
+            self.assertIn(token, self.web, token)
+
+    def test_account_ui_has_qr_sms_web_login_and_logout(self):
+        for token in [
+            "struct PluginAccountSection",
+            'Section("账号登录")',
+            "CIQRCodeGenerator",
+            "qrCodeImage",
+            "startQrLogin",
+            "startQrPolling",
+            "checkLogin",
+            "cancelQr",
+            "sendSmsCode",
+            "smsLogin",
+            "startWebLogin",
+            "退出登录",
+            "短信登录",
+            "扫码登录",
+            "打开网页登录",
+            "刷新二维码",
+            "PluginAccountModel",
+        ]:
+            self.assertIn(token, self.account, token)
+        plugin_view = read("YueTune/Views/PluginStoreView.swift")
+        self.assertIn("PluginAccountSection(pluginID: pluginID)", plugin_view)
+
+    def test_search_view_lists_plugins_and_surfaces_exact_errors(self):
+        search = read("YueTune/Views/SearchView.swift")
+        for token in [
+            "@State private var pluginSources: [PluginSearchSource] = []",
+            "sourceSelector",
+            "library.activePluginID",
+            "library.selectPluginSource",
+            "PluginService.shared.searchSources()",
+            "pluginID: pluginID",
+            "readableError",
+            "请到「设置 → 插件详情 → 账号登录」完成登录",
+            "播放解析",
+            "ForEach(pluginSources)",
+        ]:
+            self.assertIn(token, search, token)
+        router = read("YueTune/Services/MusicSourceService.swift")
+        for token in ["pluginID: String? = nil", "PluginService.shared.search(pluginID: pluginID", "pluginID: pluginID"]:
+            self.assertIn(token, router, token)
+        library = read("YueTune/Services/LibraryStore.swift")
+        for token in ["@Published var activePluginID: String?", "yuetune.plugins.activeSourceID", "func selectPluginSource(", "func clearPluginSource()"]:
+            self.assertIn(token, library, token)
+
+    def test_player_resolves_plugin_streams_and_plugin_lyrics(self):
+        player = read("YueTune/Services/AudioPlayerService.swift")
+        for token in [
+            "if !track.isLocal, let pluginID = track.sourcePluginID, !pluginID.isEmpty",
+            "PluginService.shared.resolveStreamURL(pluginID: pluginID, track: track)",
+            "PluginService.shared.resolveWithResolverPlugins(track: track)",
+            "self.failPlayback(message: failureMessage)",
+            "private func failPlayback(message: String? = nil)",
+            "PluginService.shared.fetchLyrics(pluginID: pluginID, track: track)",
+            "readablePluginError",
+        ]:
+            self.assertIn(token, player, token)
+
+    def test_discover_view_appends_plugin_shelves(self):
+        discover = read("YueTune/Views/DiscoverView.swift")
+        for token in [
+            "@State private var pluginShelves: [MusicShelf] = []",
+            "PluginService.shared.discoverShelves()",
+            "private func loadPluginShelves() async -> [MusicShelf]",
+            "ForEach(pluginShelves)",
+            ".pluginStoreDidChange",
+        ]:
+            self.assertIn(token, discover, token)
+
+    def test_track_model_and_mapper_carry_plugin_metadata(self):
+        track = read("YueTune/Models/Track.swift")
+        for token in ["var sourcePluginID: String?", "var sourceItemJSON: String?", "sourcePluginID: String? = nil", "sourceItemJSON: String? = nil"]:
+            self.assertIn(token, track, token)
+        for token in ["enum PluginTrackMapper", "static func qualityRank", "static func lyricsText(fromJSON json: String) -> String?", "convertWordTimed", "static func shelves(", "itemDictionary(for track: Track"]:
+            self.assertIn(token, read("YueTune/Services/PluginService.swift"), token)
+
+    def test_new_plugin_files_are_clean_room(self):
+        patterns = [
+            ("yuetune_repo", re.compile(r"yuetune_repo", re.IGNORECASE)),
+            ("Coda", re.compile(r"(?<![A-Za-z])Coda(?![A-Za-z])")),
+            ("caicai", re.compile(r"caicai", re.IGNORECASE)),
+            ("EmberPlay", re.compile(r"emberplay", re.IGNORECASE)),
+            ("NELLO", re.compile(r"nello", re.IGNORECASE)),
+            ("Moein", re.compile(r"moein", re.IGNORECASE)),
+            ("AGPL", re.compile(r"agpl", re.IGNORECASE)),
+        ]
+        for rel in [
+            "YueTune/Services/PluginHostSupport.swift",
+            "YueTune/Services/PluginWebViewHost.swift",
+            "YueTune/Services/PluginService.swift",
+            "YueTune/Views/PluginAccountView.swift",
+        ]:
+            source = read(rel)
+            for label, pattern in patterns:
+                self.assertIsNone(pattern.search(source), f"{rel} contains {label}")
+
+    def test_plugin_models_new_types(self):
+        for token in [
+            "struct PluginCapabilityInfo",
+            "struct PluginSourceSummary",
+            "struct PluginHostError",
+            "struct PluginAudioSource",
+            "struct PluginQrChallenge",
+            "struct PluginLoginCheck",
+            "struct PluginLoginResult",
+            "struct PluginAccountState",
+            "struct PluginDiscoverShelf",
+            "struct PluginSearchSource",
+            "static let pluginStoreDidChange",
+            "static let pluginAccountDidChange",
+        ]:
+            self.assertIn(token, self.models, token)
 
 
 if __name__ == "__main__":

@@ -830,6 +830,8 @@ struct PluginDetailView: View {
                         }
                     }
 
+                    PluginAccountSection(pluginID: pluginID)
+
                     Section("运行日志") {
                         if logs.isEmpty {
                             Text("暂无日志")

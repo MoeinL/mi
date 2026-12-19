@@ -366,3 +366,180 @@ struct PluginVerifyResult: Equatable {
     let logs: [String]
     let errorMessage: String?
 }
+
+// MARK: - Runtime capability summaries
+
+/// One capability block (`search@1`, `auth@1`, `playback.audio@1`, ...) exported
+/// by a source registered with `coda.sources.register`.
+struct PluginCapabilityInfo {
+    let methods: [String]
+    let data: [String: Any]
+
+    func has(_ method: String) -> Bool {
+        methods.contains(method)
+    }
+
+    var qualities: [String] {
+        (data["qualities"] as? [Any])?.compactMap { $0 as? String } ?? []
+    }
+
+    var modules: [String] {
+        (data["modules"] as? [Any])?.compactMap { $0 as? String } ?? []
+    }
+
+    var blocks: [[String: Any]] {
+        (data["blocks"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+    }
+
+    var shelves: [[String: Any]] {
+        (data["shelves"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+    }
+
+    var needsLogin: Bool {
+        (data["needsLogin"] as? Bool) ?? false
+    }
+
+    var namesOwnTiers: Bool {
+        (data["namesOwnTiers"] as? Bool) ?? false
+    }
+}
+
+/// Summary of one source registered by an activated plugin.
+struct PluginSourceSummary {
+    let sourceID: String
+    let capabilities: [String: PluginCapabilityInfo]
+
+    func has(_ capability: String, _ method: String) -> Bool {
+        capabilities[capability]?.has(method) ?? false
+    }
+
+    func hasCapability(_ capability: String) -> Bool {
+        capabilities[capability] != nil
+    }
+
+    static func parseList(_ raw: String) -> [PluginSourceSummary] {
+        guard let data = raw.data(using: .utf8),
+              let array = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [Any] else {
+            return []
+        }
+        return array.compactMap { element -> PluginSourceSummary? in
+            guard let dict = element as? [String: Any],
+                  let sourceID = dict["sourceID"] as? String else { return nil }
+            let capabilityDict = (dict["capabilities"] as? [String: Any]) ?? [:]
+            var capabilities: [String: PluginCapabilityInfo] = [:]
+            for (key, value) in capabilityDict {
+                let info = value as? [String: Any] ?? [:]
+                let methods = (info["methods"] as? [Any])?.compactMap { $0 as? String } ?? []
+                let payload = (info["data"] as? [String: Any]) ?? [:]
+                capabilities[key] = PluginCapabilityInfo(methods: methods, data: payload)
+            }
+            return PluginSourceSummary(sourceID: sourceID, capabilities: capabilities)
+        }
+    }
+}
+
+// MARK: - Host call payloads
+
+/// Error raised by a plugin capability; `message` is the plugin's readable text.
+struct PluginHostError: LocalizedError {
+    let code: String
+    let message: String
+    let detailsJSON: String?
+
+    var errorDescription: String? { message }
+    var isAuthRequired: Bool { code == "auth-required" }
+    var isCancelled: Bool { code == "cancelled" }
+
+    init(code: String, message: String, detailsJSON: String? = nil) {
+        self.code = code
+        self.message = message
+        self.detailsJSON = detailsJSON
+    }
+
+    static func from(payload: [String: Any]) -> PluginHostError {
+        let code = (payload["code"] as? String)
+            ?? (payload["code"] != nil ? "\(payload["code"]!)" : "error")
+        let message = (payload["message"] as? String) ?? code
+        var detailsJSON: String?
+        if let details = payload["details"], !(details is NSNull) {
+            if JSONSerialization.isValidJSONObject([details]),
+               let data = try? JSONSerialization.data(withJSONObject: [details], options: []),
+               let text = String(data: data, encoding: .utf8), text.count >= 2 {
+                detailsJSON = String(text.dropFirst().dropLast())
+            } else if JSONSerialization.isValidJSONObject(details),
+                      let data = try? JSONSerialization.data(withJSONObject: details, options: []),
+                      let text = String(data: data, encoding: .utf8) {
+                detailsJSON = text
+            }
+        }
+        return PluginHostError(code: code, message: message, detailsJSON: detailsJSON)
+    }
+}
+
+/// Audio source returned by `playback.audio@1.getAudioSource`.
+struct PluginAudioSource {
+    let url: URL
+    let quality: String?
+    let format: String?
+    let title: String?
+    let bitrate: Int?
+    let size: Int?
+    let durationMs: Int?
+    let encryptionScheme: String?
+    let encryptionKey: String?
+}
+
+/// QR code challenge returned by `auth@1.createQr`.
+struct PluginQrChallenge: Equatable {
+    let key: String
+    let url: String
+    let prompt: String?
+}
+
+/// One poll answer from `auth@1.checkLogin`.
+struct PluginLoginCheck {
+    let status: String
+    let credentialsJSON: String?
+    let nickname: String?
+    let message: String?
+}
+
+/// Final result of a sign-in flow.
+struct PluginLoginResult {
+    let credentialsJSON: String?
+    let nickname: String?
+}
+
+/// Cached signed-in profile for one plugin.
+struct PluginAccountState: Codable, Equatable {
+    var loggedIn: Bool
+    var userId: String?
+    var nickname: String?
+    var avatarUrl: String?
+    var membership: String?
+}
+
+/// One shelf produced from a plugin's `coda.home@1` / `coda.charts@1` data.
+struct PluginDiscoverShelf: Identifiable {
+    let id = UUID()
+    let pluginID: String
+    let title: String
+    let subtitle: String
+    let tracks: [Track]
+}
+
+/// Active plugin that can search, or only resolve playback.
+struct PluginSearchSource: Identifiable {
+    let id: String
+    let name: String
+    let canSearch: Bool
+    let canResolve: Bool
+}
+
+extension Notification.Name {
+    /// Posted when plugins are installed, removed or toggled so search and
+    /// discover views refresh their plugin source lists.
+    static let pluginStoreDidChange = Notification.Name("yuetune.plugins.changed")
+    /// Posted when a plugin account signs in or out.
+    static let pluginAccountDidChange = Notification.Name("yuetune.plugins.accountChanged")
+}

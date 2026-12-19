@@ -4,7 +4,7 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 
 - 应用名称：YueTune
 - Bundle ID：`com.yuetune.app`
-- 版本：1.3.1（Build 7）
+- 版本：1.4.0（Build 8）
 - 最低系统：iOS 16.0（兼容 iOS 16–27）
 - 依赖：仅系统框架，无任何第三方库
 
@@ -14,7 +14,7 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 - **搜索**：输入即搜，默认使用免密钥、免注册的公开 Audius 完整曲源，可播放整首歌曲（包括超长串烧，不按时长过滤）；结果按「歌名 + 歌手」去重；不可用时自动回退 iTunes Search 试听片段。弹出键盘时悬浮迷你播放条固定在屏幕底部，不会顶到「搜索」标题或搜索框上。
 - **音乐源**：设置中可在「默认完整曲源 · Audius」「iTunes 试听」之间切换，并管理多个自定义音乐源（点选切换、编辑、删除、添加前可真实测试接口）。
 - **JS 音源脚本**：内置基于系统 `JavaScriptCore` 的自定义音源脚本引擎，兼容标准 LX 风格的 `.js` 音源脚本（`globalThis.lx`、`on` / `send` / `request`、`utils.crypto.md5`、`utils.buffer`、`utils.zlib`、`setTimeout`、`console` 与文件头 `@name` / `@version` / `@author` 元数据）。设置中可「从文件导入」「从 URL 下载导入」或「粘贴脚本代码」，查看平台标签、初始化状态与运行日志，并一键验证初始化或启用为当前 JS 音源。启用后播放歌曲时优先尝试用当前 JS 脚本解析播放地址，失败或未启用时无缝回退原有直链，Audius / iTunes / 自定义 JSON 音乐源照常工作。
-- **插件源与插件**：设置中可订阅 `index.json` 插件源（例如 `https://cdn.jsdelivr.net/gh/GJY1026/coda-plugins@main/index.json`），浏览索引里的插件列表并在安装前校验 `sha256`；支持安装 `.codaplugin`（标准 ZIP，内置零依赖 stored / deflate 解压，拒绝路径穿越）或直接 `.js`，也可从文件导入 `.codaplugin` / `.zip`。已安装插件支持启用 / 停用、查看 `plugin.json` 信息与 SHA256、一键「验证加载」、查看运行日志与卸载。
+- **插件源与插件**：设置中可订阅 `index.json` 插件源（例如 `https://cdn.jsdelivr.net/gh/GJY1026/coda-plugins@main/index.json`），浏览索引里的插件列表并在安装前校验 `sha256`；支持安装 `.codaplugin`（标准 ZIP，内置零依赖 stored / deflate 解压，拒绝路径穿越）或直接 `.js`，也可从文件导入 `.codaplugin` / `.zip`。已安装插件支持启用 / 停用、查看 `plugin.json` 信息与 SHA256、一键「验证加载」、查看运行日志与卸载。**安装并启用的 `.codaplugin` 会直接接入真实搜索、播放、歌词与发现页**：搜索页的来源选择器会列出已安装的搜索插件（如汽水音乐、网易云音乐）和只做播放解析的插件（如映匣），选中后输入即调用插件的 `search@1.searchSongs` 并展示真实结果；插件返回的登录 / 权限 / 网络错误会原样显示中文提示，不会伪装成 0 首；播放时先调用插件的 `playback.audio@1.getAudioSource`（支持 `qualityOptions` 音质选择与逐级回退），失败时可回退到解析型插件，再回退直链；歌词优先调用插件的 `lyrics@1.getLyrics`（兼容 LRC、KRC / YRC 逐字歌词并转换为标准 LRC），失败时回退 LRCLIB；发现页会追加插件的 `coda.home@1` 推荐货架与 `coda.charts@1` 榜单预览；每个插件详情页内置「账号登录」，支持扫码（`createQr` / `checkLogin`，二维码本地生成）、短信验证码（`sendSmsCode` / `smsLogin`）、网页登录（`openWebSession`）与退出登录，凭据保存在系统钥匙串。
 - **音乐库**：喜欢的音乐、自定义播放列表（新建 / 重命名 / 删除 / 添加歌曲）、最近播放、本地导入音频（mp3 / m4a / flac / wav 等），右上角齿轮进入设置。
 - **全屏播放页**：从封面提取主色渐变背景、可拖动进度条、播放 / 暂停 / 上一首 / 下一首、随机与循环模式、收藏、播放队列、添加到歌单；AVPlayer 快起播配置，缓冲时播放按钮与迷你条显示加载转圈，缓冲超过 12 秒提示「网络较慢，正在缓冲…」，加载失败显示「播放失败」并可一键重试。
 - **同步歌词**：自动从公开 LRCLIB 歌词库获取 LRC 歌词，切歌时立即清空上一首歌词并显示加载状态，无歌词时提示「暂无同步歌词」；随播放进度滚动并高亮当前行，点按任意行可跳转；可一键切换封面 / 歌词。
@@ -40,8 +40,8 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 - **插件源与插件**：在「插件源与插件」中粘贴 `index.json` 地址订阅插件源，列表显示仓库名称、插件数量与更新时间，点按进入浏览全部插件（名称、版本、作者、标签、说明）；安装 / 更新按钮会实时显示进度与真实错误提示，安装前按索引提供的 `sha256` 校验安装包。
   - `.codaplugin` 是标准 ZIP 包，内含 `plugin.json`（`id`、`name`、`version`、`author`、`description`、`main`、`host`、`permissions`，名称与说明支持纯字符串或 `zh-Hans` / `en` 本地化字典）与入口 JS 及同目录资源文件。
   - 内置纯 Swift ZIP 解压器（Central Directory + Local File Header 解析、`Compression` 框架 deflate 解压、CRC32 校验、拒绝 `..` / 绝对路径 / 符号链接），插件文件解压到 `Documents/plugins/{id}/`，不依赖任何第三方库。
-  - 插件运行在独立的 `JavaScriptCore` 上下文与串行队列中，提供 `fetch`（异步 Promise）、`console`、`module` / `exports`、`require`、`setTimeout` / `clearTimeout`、`btoa` / `atob` 以及 `lx` 兼容层与 `coda` 宿主代理；`module.exports.activate(coda)` 插件与 LX 风格脚本都能安全加载、在日志中报告缺失的宿主能力而不会崩溃。
-  - 插件详情页可查看完整 `plugin.json` 信息、SHA256、执行「验证加载」（导出键、注册音源与最近日志缓冲区）并卸载插件。
+  - 插件运行在独立的 `JavaScriptCore` 上下文与串行队列中，提供完整的 `coda` 宿主接口：`codec`（UTF-8 / Hex / Base64 / 拼接，纯 JS 实现保持真实 `Uint8Array`）、`crypto`（MD5 / SHA1 / SHA256 / HMAC-SHA1 / HMAC-SHA256 / AES-CBC / AES-ECB / 随机字节 / UUID）、`storage`（按插件隔离的持久键值 JSON）、`secrets`（系统钥匙串保存、卸载时清除）、`net`（`fetch` / `upload`：方法、请求头、查询、字符串与二进制请求体、Cookie 罐持久化、`redirect: 'manual'` 手动重定向、超时、`Set-Cookie` 原始读取、`text` / `json` / `bytes` / `arrayBuffer` 响应）、`files`（`describe` 文件描述）、`ui`（`openPage` 网页登录桥与 `openWebSession` 可视化登录窗口）、`i18n`、`log`、`sources`（`register` 能力注册与 `error` 可读错误）；`module.exports.activate(coda)` 插件与 LX 风格脚本都能加载、列出完整能力并在日志缓冲区中记录。`coda.sources.register` 注册的 `search@1`、`playback.audio@1`、`lyrics@1`、`auth@1`、`catalog@1`、`coda.home@1`、`coda.charts@1` 等能力由宿主按需调用。
+  - 插件详情页可查看完整 `plugin.json` 信息、SHA256、执行「验证加载」（导出键、注册音源与最近日志缓冲区）、在「账号登录」区完成扫码 / 短信 / 网页登录或退出，并卸载插件（同时清理钥匙串凭据与账号缓存）。
 
 ## 构建
 

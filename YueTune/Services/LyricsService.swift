@@ -72,7 +72,7 @@ enum LyricsService {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("YueTune/1.3.1 (iOS music player)", forHTTPHeaderField: "User-Agent")
+        request.setValue("YueTune/1.4.0 (iOS music player)", forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {

@@ -12,6 +12,7 @@ struct DiscoverView: View {
     @EnvironmentObject private var library: LibraryStore
 
     @State private var shelves: [MusicShelf] = []
+    @State private var pluginShelves: [MusicShelf] = []
     @State private var featured: [Track] = []
     @State private var isLoading = true
     @State private var loadFailed = false
@@ -52,10 +53,13 @@ struct DiscoverView: View {
                     }
                     if isLoading {
                         loadingView
-                    } else if shelves.isEmpty {
+                    } else if shelves.isEmpty && pluginShelves.isEmpty {
                         errorView
                     } else {
                         ForEach(shelves) { shelf in
+                            shelfView(shelf)
+                        }
+                        ForEach(pluginShelves) { shelf in
                             shelfView(shelf)
                         }
                     }
@@ -71,6 +75,12 @@ struct DiscoverView: View {
                     .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
             }
             .task { await loadInitial() }
+            .onReceive(NotificationCenter.default.publisher(for: .pluginStoreDidChange)) { _ in
+                Task {
+                    let loaded = await loadPluginShelves()
+                    await MainActor.run { self.pluginShelves = loaded }
+                }
+            }
             .onDisappear { chipTask?.cancel() }
         }
     }
@@ -281,6 +291,23 @@ struct DiscoverView: View {
         featured = Array((loaded.first?.tracks ?? []).prefix(20))
         loadFailed = loaded.isEmpty
         isLoading = false
+        if force { pluginShelves = [] }
+        Task {
+            let pluginLoaded = await loadPluginShelves()
+            await MainActor.run {
+                if !pluginLoaded.isEmpty || self.pluginShelves.isEmpty {
+                    self.pluginShelves = pluginLoaded
+                }
+            }
+        }
+    }
+
+    /// Shelves sourced from installed `.codaplugin` home/charts capabilities.
+    private func loadPluginShelves() async -> [MusicShelf] {
+        let shelves = await PluginService.shared.discoverShelves()
+        return shelves.map { shelf in
+            MusicShelf(title: shelf.title, subtitle: shelf.subtitle, tracks: shelf.tracks)
+        }
     }
 
     private func select(_ chip: (name: String, symbol: String, term: String)) {

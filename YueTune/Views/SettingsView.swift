@@ -150,7 +150,7 @@ struct SettingsView: View {
                 } header: {
                     Text("插件源与插件")
                 } footer: {
-                    Text("订阅 index.json 插件源，浏览、校验 SHA256 后安装 .codaplugin 插件包；也支持从文件导入 .codaplugin / .zip。插件文件与运行日志只保存在本机。")
+                    Text("订阅 index.json 插件源，安装、校验 SHA256 并启用 .codaplugin 插件包；安装后可直接在搜索页选择插件搜索、在插件详情里扫码 / 短信 / 网页登录账号，并在发现页查看推荐与榜单。插件文件、账号凭据与运行日志只保存在本机。")
                 }
 
                 Section("歌词") {
@@ -186,7 +186,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.3.1 (7)").foregroundStyle(.secondary)
+                        Text("1.4.0 (8)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")
