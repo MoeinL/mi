@@ -64,6 +64,14 @@ struct SettingsView: View {
                     Text("兼容标准 LX 风格的 .js 音源脚本。启用后播放歌曲时会优先尝试用当前 JS 音源解析播放地址，失败时自动回退原有直链。")
                 }
 
+                Section {
+                    PluginStoreView()
+                } header: {
+                    Text("插件源与插件")
+                } footer: {
+                    Text("订阅 index.json 插件源，浏览、校验 SHA256 后安装 .codaplugin 插件包；也支持从文件导入 .codaplugin / .zip。插件文件与运行日志只保存在本机。")
+                }
+
                 Section("歌词") {
                     Toggle(isOn: $library.lyricsEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -97,7 +105,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.2.0 (5)").foregroundStyle(.secondary)
+                        Text("1.3.0 (6)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")

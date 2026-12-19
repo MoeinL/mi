@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.2.0"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "5"', text)
+        self.assertIn('MARKETING_VERSION: "1.3.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "6"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -162,6 +162,7 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "App/YueTuneApp.swift",
         "Models/CustomMusicSource.swift",
         "Models/JSSourceScript.swift",
+        "Models/PluginModels.swift",
         "Models/Track.swift",
         "Services/AudioPlayerService.swift",
         "Services/ArtworkLoader.swift",
@@ -173,6 +174,8 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Services/LibraryStore.swift",
         "Services/LyricsService.swift",
         "Services/MusicSourceService.swift",
+        "Services/PluginService.swift",
+        "Services/ZipExtractor.swift",
         "Utils/Formatters.swift",
         "Views/Components.swift",
         "Views/DiscoverView.swift",
@@ -181,6 +184,7 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Views/LyricsView.swift",
         "Views/MiniPlayerBar.swift",
         "Views/NowPlayingView.swift",
+        "Views/PluginStoreView.swift",
         "Views/RootView.swift",
         "Views/SearchView.swift",
         "Views/SettingsView.swift",
@@ -387,7 +391,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.2.0 (5)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.3.0 (6)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -586,8 +590,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.2.0;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 5;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.3.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 6;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -623,7 +627,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.2.0", readme)
+        self.assertIn("1.3.0", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -1172,30 +1176,49 @@ class CustomSourceParsingTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.source)
 
 
-class Version120ContractTests(unittest.TestCase):
+class Version130ContractTests(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertIn('MARKETING_VERSION: "1.2.0"', read("project.yml"))
-        self.assertIn('CURRENT_PROJECT_VERSION: "5"', read("project.yml"))
+        self.assertIn('MARKETING_VERSION: "1.3.0"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "6"', read("project.yml"))
         pbx = read("NOCTRA.xcodeproj/project.pbxproj")
-        self.assertEqual(pbx.count("MARKETING_VERSION = 1.2.0;"), 2)
-        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 5;"), 2)
-        self.assertIn("CustomMusicSource.swift in Sources", pbx)
-        self.assertIn("JSSourceEngine.swift in Sources", pbx)
-        self.assertIn("JSSourceScript.swift in Sources", pbx)
-        self.assertIn("JSSourcesView.swift in Sources", pbx)
-        self.assertIn("1.2.0 (5)", read("YueTune/Views/SettingsView.swift"))
-        self.assertIn("YueTune/1.2.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.3.0;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 6;"), 2)
+        for name in [
+            "CustomMusicSource.swift",
+            "JSSourceEngine.swift",
+            "JSSourceScript.swift",
+            "JSSourcesView.swift",
+            "PluginModels.swift",
+            "ZipExtractor.swift",
+            "PluginService.swift",
+            "PluginStoreView.swift",
+        ]:
+            self.assertIn(f"{name} in Sources", pbx, name)
+        self.assertIn("1.3.0 (6)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.3.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
         readme = read("README.md")
-        self.assertIn("1.2.0", readme)
-        self.assertIn("Build 5", readme)
+        self.assertIn("1.3.0", readme)
+        self.assertIn("Build 6", readme)
         self.assertIn("自定义音乐源", readme)
         self.assertIn("JS 音源脚本", readme)
+        self.assertIn("插件源与插件", readme)
+        self.assertIn(".codaplugin", readme)
+        self.assertIn("index.json", readme)
 
     def test_no_old_version_leftovers(self):
-        for rel in ["project.yml", "README.md", "YueTune/Views/SettingsView.swift", "YueTune/Services/LyricsService.swift"]:
+        for rel in [
+            "project.yml",
+            "README.md",
+            "YueTune/Views/SettingsView.swift",
+            "YueTune/Services/LyricsService.swift",
+            "YueTune/Services/JSSourceEngine.swift",
+            "YueTune/Services/PluginService.swift",
+            "YueTune/Views/PluginStoreView.swift",
+        ]:
             source = read(rel)
             self.assertNotIn("1.1.1", source, rel)
             self.assertNotIn("1.1.2", source, rel)
+            self.assertNotIn("1.2.0", source, rel)
 
 
 # ---------------------------------------------------------------------------
@@ -1508,7 +1531,7 @@ class JSSourceEngineContractTests(unittest.TestCase):
             "static func downloadScript(from urlString: String) async throws -> String",
             "URLSession.shared.data(for: request)",
             "HTTP \\(http.statusCode)",
-            "YueTune/1.2.0",
+            "YueTune/1.3.0",
         ]:
             self.assertIn(token, self.engine, token)
 
@@ -1792,6 +1815,534 @@ class JSSourcePythonMirrorBehaviourTests(unittest.TestCase):
         self.assertIn("request: 'request'", event_block)
         self.assertIn("inited: 'inited'", event_block)
         self.assertIn("updateAlert: 'updateAlert'", event_block)
+
+# ---------------------------------------------------------------------------
+# Python mirror of PluginModels / index.json decoding
+# ---------------------------------------------------------------------------
+
+
+def localized_resolve(value) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ["zh-Hans", "zh_CN", "zh", "zh-Hant", "en", "en-US"]:
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate.strip()
+        for key in sorted(value):
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate.strip()
+    return ""
+
+
+def plugin_catalog_from_entry(entry: dict) -> dict:
+    raw_name = entry.get("name")
+    if isinstance(raw_name, (str, dict)):
+        name_text = localized_resolve(raw_name)
+    else:
+        name_text = str(entry.get("id", ""))
+    raw_description = entry.get("description")
+    description_text = localized_resolve(raw_description) if isinstance(raw_description, (str, dict)) else ""
+    raw_author = entry.get("author")
+    if isinstance(raw_author, str):
+        author = raw_author
+    elif isinstance(raw_author, dict):
+        author = localized_resolve(raw_author)
+    else:
+        author = "未知作者"
+    return {
+        "id": entry.get("id", ""),
+        "name": name_text,
+        "version": entry.get("version", "0.0.0"),
+        "description": description_text,
+        "author": author,
+        "url": entry.get("url", ""),
+        "sha256": entry.get("sha256"),
+        "channel": entry.get("channel"),
+        "tag": entry.get("tag"),
+    }
+
+
+def decode_plugin_index(payload: dict) -> dict:
+    name = localized_resolve(payload.get("name")) if isinstance(payload.get("name"), (str, dict)) else ""
+    raw_plugins = payload.get("plugins")
+    plugins = []
+    if isinstance(raw_plugins, list):
+        for entry in raw_plugins:
+            if isinstance(entry, dict):
+                plugins.append(plugin_catalog_from_entry(entry))
+    return {"name": name, "plugins": plugins}
+
+
+def zip_entry_name_is_safe(name: str) -> bool:
+    if not isinstance(name, str):
+        return False
+    trimmed = name.strip()
+    if not trimmed:
+        return False
+    if trimmed.startswith("/") or trimmed.startswith("\\"):
+        return False
+    if "\\" in trimmed or "\x00" in trimmed:
+        return False
+    if len(trimmed) >= 2 and trimmed[0].isalpha() and trimmed[1] == ":":
+        return False
+    if ".." in trimmed.split("/"):
+        return False
+    return True
+
+
+def sha256_matches(expected: str, actual_hex: str) -> bool:
+    normalized = (expected or "").strip().lower()
+    if not normalized:
+        return True
+    return normalized == actual_hex.strip().lower()
+
+
+def build_plugin_zip(compression: int) -> bytes:
+    import io
+    import json
+    import zipfile
+
+    buffer = io.BytesIO()
+    manifest = {
+        "id": "aloha-channels",
+        "name": {"zh-Hans": "映匣", "en": "Yingxia"},
+        "version": "2.3.4",
+        "author": "Aloha",
+        "description": {"zh-Hans": "测试插件", "en": "Sample plugin"},
+        "main": "index.js",
+        "host": ">=0.1.0",
+        "permissions": ["net", "storage"],
+    }
+    with zipfile.ZipFile(buffer, "w", compression=compression) as archive:
+        archive.writestr("plugin.json", json.dumps(manifest, ensure_ascii=False))
+        archive.writestr("index.js", "module.exports.activate = function (coda) { coda.sources.register({ id: 'demo' }); };\n")
+    return buffer.getvalue()
+
+
+class PluginModelsContractTests(unittest.TestCase):
+    def setUp(self):
+        self.model = read("YueTune/Models/PluginModels.swift")
+
+    def test_model_types_and_fields(self):
+        for token in [
+            "struct LocalizedText: Codable, Hashable",
+            "init(from decoder: Decoder) throws",
+            "singleValueContainer()",
+            '"zh-Hans"',
+            "var resolved: String",
+            "struct PluginCatalogItem: Identifiable, Codable, Hashable",
+            "var id: String",
+            "var name: LocalizedText",
+            "var version: String",
+            "var description: LocalizedText",
+            "var author: String",
+            "var url: String",
+            "var sha256: String?",
+            "var channel: String?",
+            "var tag: String?",
+            "struct PluginStoreIndex: Codable, Hashable",
+            "struct PluginRepository: Identifiable, Codable, Hashable",
+            "var id: UUID",
+            "var addedAt: Date",
+            "var lastUpdated: Date?",
+            "var plugins: [PluginCatalogItem]",
+            "struct PluginManifest: Codable, Hashable",
+            "var main: String",
+            "var host: String?",
+            "var permissions: [String]",
+            "struct InstalledPlugin: Identifiable, Codable, Hashable",
+            "var mainFile: String",
+            "var sourceURL: String?",
+            "var repositoryURL: String?",
+            "var isEnabled: Bool",
+            "var installedAt: Date",
+            "var entryPaths: [String]",
+            "enum PluginStatus: Equatable",
+            "case notChecked",
+            "case verifying",
+            "case ready(exportKeys: [String], sources: [String])",
+            "case failed(String)",
+            "struct PluginVerifyResult: Equatable",
+        ]:
+            self.assertIn(token, self.model, token)
+
+    def test_localized_text_resolution_mirror(self):
+        self.assertEqual(localized_resolve("映匣"), "映匣")
+        self.assertEqual(localized_resolve({"zh-Hans": "映匣", "en": "Yingxia"}), "映匣")
+        self.assertEqual(localized_resolve({"en": "Yingxia"}), "Yingxia")
+        self.assertEqual(localized_resolve({"ja": "サンプル"}), "サンプル")
+        self.assertEqual(localized_resolve({}), "")
+        self.assertEqual(localized_resolve({"zh-Hans": "  ", "en": "Fallback"}), "Fallback")
+
+    def test_index_json_decoding_mirror_plain_and_localized(self):
+        import json
+
+        payload = {
+            "name": {"zh-Hans": "测试插件源", "en": "Test Store"},
+            "plugins": [
+                {
+                    "id": "aloha-channels",
+                    "name": "映匣",
+                    "version": "2.3.4",
+                    "description": "说明文字",
+                    "author": "Aloha",
+                    "url": "https://example.com/plugins/aloha-channels.codaplugin",
+                    "sha256": "cbcd6f70",
+                    "channel": "stable",
+                    "tag": "正式版",
+                },
+                {
+                    "id": "localized-plugin",
+                    "name": {"zh-Hans": "本地化插件", "en": "Localized"},
+                    "version": "1.0.0",
+                    "description": {"zh-Hans": "中文说明", "en": "English description"},
+                    "author": "Tester",
+                    "url": "https://example.com/plugins/localized.codaplugin",
+                },
+            ],
+        }
+        decoded = decode_plugin_index(json.loads(json.dumps(payload, ensure_ascii=False)))
+        self.assertEqual(decoded["name"], "测试插件源")
+        self.assertEqual(len(decoded["plugins"]), 2)
+        self.assertEqual(decoded["plugins"][0]["name"], "映匣")
+        self.assertEqual(decoded["plugins"][0]["tag"], "正式版")
+        self.assertEqual(decoded["plugins"][0]["sha256"], "cbcd6f70")
+        self.assertEqual(decoded["plugins"][1]["name"], "本地化插件")
+        self.assertEqual(decoded["plugins"][1]["description"], "中文说明")
+        self.assertIsNone(decoded["plugins"][1]["sha256"])
+        self.assertEqual(decode_plugin_index({})["plugins"], [])
+
+
+class ZipExtractorContractTests(unittest.TestCase):
+    def setUp(self):
+        self.source = read("YueTune/Services/ZipExtractor.swift")
+
+    def test_zip_parser_tokens_and_clean_room(self):
+        for token in [
+            "enum ZipExtractor",
+            "import Compression",
+            "import CryptoKit",
+            "static let eocdSignature: UInt32 = 0x06054b50",
+            "static let centralDirectorySignature: UInt32 = 0x02014b50",
+            "static let localFileHeaderSignature: UInt32 = 0x04034b50",
+            "COMPRESSION_ZLIB",
+            "compression_decode_buffer",
+            "case 0:",
+            "case 8:",
+            "unsupportedCompression",
+            "pathTraversal",
+            "symbolicLinkNotAllowed",
+            "isValidEntryName",
+            'component == ".."',
+            'name.hasPrefix("/")',
+            r'name.contains("\\")',
+            "standardizedFileURL",
+            "symbolicLinkNotAllowed",
+            "static func extractEntries(from data: Data) throws -> [ZipEntry]",
+            "static func extract(from data: Data, to destination: URL) throws -> [String]",
+            "SHA256.hash(data: data)",
+            "static func verifySHA256(data: Data, expected: String) throws",
+            "sha256Mismatch",
+            "crc32",
+            "0xEDB88320",
+            "maxEntrySize = 64 * 1024 * 1024",
+        ]:
+            self.assertIn(token, self.source, token)
+        self.assertNotIn("import WebKit", self.source)
+        self.assertNotIn("WKWebView", self.source)
+
+    def test_stored_and_deflate_zip_roundtrip_mirror(self):
+        import hashlib
+        import io
+        import zipfile
+
+        for compression, expected_method in [
+            (zipfile.ZIP_STORED, zipfile.ZIP_STORED),
+            (zipfile.ZIP_DEFLATED, zipfile.ZIP_DEFLATED),
+        ]:
+            payload = build_plugin_zip(compression)
+            self.assertEqual(payload[:4], b"PK\x03\x04")
+            self.assertIn(b"PK\x01\x02", payload)
+            self.assertIn(b"PK\x05\x06", payload)
+            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                infos = archive.infolist()
+                self.assertEqual([info.filename for info in infos], ["plugin.json", "index.js"])
+                self.assertTrue(all(info.compress_type == expected_method for info in infos))
+                self.assertIn(b"module.exports.activate", archive.read("index.js"))
+            digest = hashlib.sha256(payload).hexdigest()
+            self.assertTrue(sha256_matches(digest, digest))
+            self.assertTrue(sha256_matches(digest.upper(), digest))
+            self.assertFalse(sha256_matches("0" * 64, digest))
+
+    def test_path_traversal_rejection_mirror(self):
+        bad_names = [
+            "../evil.js",
+            "..",
+            "/etc/passwd",
+            "/plugin.json",
+            "a/../../b.js",
+            "a\\..\\b.js",
+            "..\\evil.js",
+            "C:/evil.js",
+            "plugin.json\x00.js",
+            "",
+            "   ",
+        ]
+        for name in bad_names:
+            self.assertFalse(zip_entry_name_is_safe(name), repr(name))
+        for name in ["plugin.json", "index.js", "assets/icon.png", "js/./main.js"]:
+            self.assertTrue(zip_entry_name_is_safe(name), name)
+        self.assertIn("ZipExtractError.pathTraversal(entry.name)", self.source)
+
+
+class PluginServiceContractTests(unittest.TestCase):
+    def setUp(self):
+        self.service = read("YueTune/Services/PluginService.swift")
+
+    def test_service_persistence_and_install_contract(self):
+        for token in [
+            "enum PluginError: LocalizedError",
+            "final class PluginService",
+            'static let repositoriesDefaultsKey = "yuetune.plugins.repositories"',
+            'static let installedDefaultsKey = "yuetune.plugins.installed"',
+            'static let pluginsFolderName = "plugins"',
+            'static let userAgent = "YueTune/1.3.0"',
+            "var pluginsDirectory: URL",
+            "func pluginDirectory(for id: String) -> URL",
+            "func loadRepositories() -> [PluginRepository]",
+            "func saveRepositories(",
+            "func loadInstalledPlugins() -> [InstalledPlugin]",
+            "func saveInstalledPlugins(",
+            "func fetchRepository(from urlString: String) async throws -> PluginRepository",
+            "static func decodeRepository(data: Data, url: String, baseURL: URL?) throws -> PluginRepository",
+            "func refreshRepository(_ repository: PluginRepository) async throws -> PluginRepository",
+            "func installPlugin(_ item: PluginCatalogItem, repositoryURL: String? = nil) async throws -> InstalledPlugin",
+            "func importPlugin(from fileURL: URL, repositoryURL: String? = nil) async throws -> InstalledPlugin",
+            "func setEnabled(_ plugin: InstalledPlugin, enabled: Bool) -> InstalledPlugin?",
+            "func uninstallPlugin(_ plugin: InstalledPlugin)",
+            "func verifyPlugin(_ plugin: InstalledPlugin) async -> PluginVerifyResult",
+            "func pluginLogs(for id: String) -> [String]",
+            "func invalidateRuntime(for id: String)",
+            "ZipExtractor.verifySHA256(data: data, expected: expected)",
+            "try ZipExtractor.extract(from: data, to: tempDirectory)",
+            "PluginManifest.parse(data: manifestData)",
+            "isSafePluginID",
+            "isZipData",
+            "installDirectScriptSync",
+            "installZipPackageSync",
+        ]:
+            self.assertIn(token, self.service, token)
+
+    def test_plugin_runtime_bridges_and_shims(self):
+        for token in [
+            "final class PluginRuntime",
+            "import JavaScriptCore",
+            "JSContext",
+            "context.evaluateScript",
+            "URLSession",
+            "HTTPURLResponse",
+            "__ytPFetchStart",
+            "__ytPFetchComplete",
+            "__ytPFetchCancel",
+            "__ytPLog",
+            "__ytPSetTimer",
+            "__ytPClearTimer",
+            "__ytPBtoa",
+            "__ytPAtob",
+            "__ytPMd5",
+            "__ytPReadFile",
+            "__ytPHost",
+            "globalThis.fetch",
+            "globalThis.console",
+            "globalThis.module = { exports: {} }",
+            "globalThis.exports = globalThis.module.exports",
+            "globalThis.setTimeout",
+            "globalThis.clearTimeout",
+            "globalThis.btoa",
+            "globalThis.atob",
+            "globalThis.lx = lx",
+            "globalThis.__ytRunActivate",
+            "globalThis.__ytPluginInfo",
+            "module.exports.activate",
+            "mod.activate(globalThis.__ytHost)",
+            "function makeHostProxy(path)",
+            'case "sources.register":',
+            'case "i18n.language":',
+            'case "storage.get":',
+            'case "storage.set":',
+            "globalThis.require",
+            "new PQResponse",
+            "static let maxLogs = 200",
+            "func logsSnapshot() -> [String]",
+            "func verify() async -> PluginVerifyResult",
+            "宿主接口未提供：coda.",
+            "验证通过：导出",
+            "脚本未导出 activate，也未注册 lx 处理器",
+        ]:
+            self.assertIn(token, self.service, token)
+        self.assertNotIn("import WebKit", self.service)
+        self.assertNotIn("WKWebView", self.service)
+
+    def test_plugin_manifest_and_installed_folder_contract(self):
+        self.assertIn("pluginsFolderName", self.service)
+        self.assertIn("appendingPathComponent(PluginService.pluginsFolderName, isDirectory: true)", self.service)
+        self.assertIn("plugin.json", self.service)
+        self.assertIn("entryPaths", self.service)
+        self.assertIn("actualSHA256", self.service)
+        self.assertIn("pluginDirectory(for: finalID)", self.service)
+
+
+class PluginStoreViewContractTests(unittest.TestCase):
+    def setUp(self):
+        self.view = read("YueTune/Views/PluginStoreView.swift")
+        self.settings = read("YueTune/Views/SettingsView.swift")
+
+    def test_settings_integrates_plugin_section_next_to_js_and_custom_sources(self):
+        self.assertIn('Text("插件源与插件")', self.settings)
+        self.assertIn("PluginStoreView()", self.settings)
+        settings_index = self.settings.index('Text("插件源与插件")')
+        self.assertGreater(settings_index, self.settings.index('Text("JS 音源脚本")'))
+        self.assertLess(settings_index, self.settings.index('Section("歌词")'))
+        self.assertIn('Text("自定义音乐源")', self.settings)
+        self.assertIn('Text("JS 音源脚本")', self.settings)
+        self.assertIn("JSSourcesView()", self.settings)
+
+    def test_repository_list_and_add_sheet(self):
+        for token in [
+            "struct PluginStoreView: View",
+            'subheader("已订阅插件源")',
+            'subheader("已安装插件")',
+            "final class PluginStoreModel: ObservableObject",
+            'Label("添加插件源", systemImage: "plus.circle.fill")',
+            "struct AddPluginRepositorySheet: View",
+            'TextField("https://.../index.json", text: $urlText)',
+            'TextField("可选，留空使用索引里的名称", text: $nameText)',
+            "index.json 地址",
+            "插件源名称",
+            "model.addRepository(url: url, name: nameText)",
+            'Image(systemName: "arrow.clockwise")',
+            ".swipeActions(edge: .trailing",
+            "model.deleteRepository(repository)",
+            "model.refresh(repository)",
+            "repositoryRow(",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_catalog_browser_shows_fields_tag_pill_and_install_states(self):
+        for token in [
+            "struct PluginRepositoryDetailView: View",
+            "catalogRow(",
+            "Text(item.name.resolved)",
+            'Text("v\\(item.version)")',
+            "item.author",
+            "item.tag",
+            "Capsule()",
+            "item.description.resolved",
+            "item.channel",
+            "enum PluginInstallAction: Equatable",
+            'return "安装"',
+            'return "更新"',
+            'return "已安装"',
+            '"安装中…"',
+            '"更新中…"',
+            "ProgressView()",
+            "model.installAction(for: item)",
+            "model.install(item, repository: repository)",
+            ".alert(",
+            "Text(errorMessage)",
+            "showError = true",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_installed_list_detail_verify_logs_uninstall(self):
+        for token in [
+            "installedRow(",
+            "Toggle(",
+            "model.setEnabled(plugin, enabled: newValue)",
+            "struct PluginDetailView: View",
+            "plugin.json 权限",
+            "SHA256",
+            "plugin.sha256",
+            'Label("验证加载", systemImage: "checkmark.seal")',
+            "await model.verify(plugin)",
+            "logs = model.logs(for: plugin)",
+            "model.logs(for: plugin)",
+            'Section("运行日志")',
+            "model.status(for: plugin)",
+            'Label("卸载插件", systemImage: "trash")',
+            "showUninstallConfirm",
+            "model.uninstall(plugin)",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_file_importer_accepts_codaplugin_and_zip(self):
+        for token in [
+            ".fileImporter(",
+            'UTType(filenameExtension: "codaplugin")',
+            "types.append(.zip)",
+            "allowedContentTypes: pluginFileTypes",
+            'Label("从文件导入 .codaplugin / .zip", systemImage: "doc.badge.plus")',
+            "handleFileImport",
+            "model.importFile(url)",
+            "startAccessingSecurityScopedResource",
+        ]:
+            self.assertIn(token, self.view + self.service_all(), token)
+
+    def service_all(self) -> str:
+        return read("YueTune/Services/PluginService.swift")
+
+
+class PluginProjectRegistrationTests(unittest.TestCase):
+    NEW_FILES = ["PluginModels.swift", "ZipExtractor.swift", "PluginService.swift", "PluginStoreView.swift"]
+
+    def test_all_new_plugin_files_registered_in_pbxproj(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        for name in self.NEW_FILES:
+            self.assertIn(f"{name} in Sources", pbx, name)
+            self.assertIn(
+                f"/* {name} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {name};",
+                pbx,
+                name,
+            )
+            self.assertIn(f"/* {name} in Sources */ = {{isa = PBXBuildFile; fileRef =", pbx, name)
+        models_line = [line for line in pbx.splitlines() if "/* Models */ = {isa = PBXGroup" in line][0]
+        services_line = [line for line in pbx.splitlines() if "/* Services */ = {isa = PBXGroup" in line][0]
+        views_line = [line for line in pbx.splitlines() if "/* Views */ = {isa = PBXGroup" in line][0]
+        self.assertIn("PluginModels.swift", models_line)
+        self.assertIn("ZipExtractor.swift", services_line)
+        self.assertIn("PluginService.swift", services_line)
+        self.assertIn("PluginStoreView.swift", views_line)
+
+    def test_every_swift_file_is_registered(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        for path in swift_files():
+            self.assertIn(f"{path.name} in Sources", pbx, path.name)
+
+    def test_plugin_files_are_clean_room(self):
+        patterns = [
+            ("yuetune_repo", re.compile(r"yuetune_repo", re.IGNORECASE)),
+            ("Coda", re.compile(r"(?<![A-Za-z])Coda(?![A-Za-z])")),
+            ("caicai", re.compile(r"caicai", re.IGNORECASE)),
+            ("EmberPlay", re.compile(r"emberplay", re.IGNORECASE)),
+            ("NELLO", re.compile(r"nello", re.IGNORECASE)),
+            ("Moein", re.compile(r"moein", re.IGNORECASE)),
+            ("AGPL", re.compile(r"agpl", re.IGNORECASE)),
+            ("WKWebView", re.compile(r"WKWebView")),
+            ("WebKit", re.compile(r"WebKit")),
+            ("github.com", re.compile(r"github\.com/")),
+        ]
+        for rel in [
+            "YueTune/Models/PluginModels.swift",
+            "YueTune/Services/ZipExtractor.swift",
+            "YueTune/Services/PluginService.swift",
+            "YueTune/Views/PluginStoreView.swift",
+        ]:
+            source = read(rel)
+            for label, pattern in patterns:
+                self.assertIsNone(pattern.search(source), f"{rel} contains {label}")
+
 
 if __name__ == "__main__":
     unittest.main()

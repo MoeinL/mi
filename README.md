@@ -4,7 +4,7 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 
 - 应用名称：YueTune
 - Bundle ID：`com.yuetune.app`
-- 版本：1.2.0（Build 5）
+- 版本：1.3.0（Build 6）
 - 最低系统：iOS 16.0（兼容 iOS 16–27）
 - 依赖：仅系统框架，无任何第三方库
 
@@ -14,6 +14,7 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
 - **搜索**：输入即搜，默认使用免密钥、免注册的公开 Audius 完整曲源，可播放整首歌曲（包括超长串烧，不按时长过滤）；结果按「歌名 + 歌手」去重；不可用时自动回退 iTunes Search 试听片段。弹出键盘时悬浮迷你播放条固定在屏幕底部，不会顶到「搜索」标题或搜索框上。
 - **音乐源**：设置中可在「默认完整曲源 · Audius」「iTunes 试听」之间切换，并管理多个自定义音乐源（点选切换、编辑、删除、添加前可真实测试接口）。
 - **JS 音源脚本**：内置基于系统 `JavaScriptCore` 的自定义音源脚本引擎，兼容标准 LX 风格的 `.js` 音源脚本（`globalThis.lx`、`on` / `send` / `request`、`utils.crypto.md5`、`utils.buffer`、`utils.zlib`、`setTimeout`、`console` 与文件头 `@name` / `@version` / `@author` 元数据）。设置中可「从文件导入」「从 URL 下载导入」或「粘贴脚本代码」，查看平台标签、初始化状态与运行日志，并一键验证初始化或启用为当前 JS 音源。启用后播放歌曲时优先尝试用当前 JS 脚本解析播放地址，失败或未启用时无缝回退原有直链，Audius / iTunes / 自定义 JSON 音乐源照常工作。
+- **插件源与插件**：设置中可订阅 `index.json` 插件源（例如 `https://cdn.jsdelivr.net/gh/GJY1026/coda-plugins@main/index.json`），浏览索引里的插件列表并在安装前校验 `sha256`；支持安装 `.codaplugin`（标准 ZIP，内置零依赖 stored / deflate 解压，拒绝路径穿越）或直接 `.js`，也可从文件导入 `.codaplugin` / `.zip`。已安装插件支持启用 / 停用、查看 `plugin.json` 信息与 SHA256、一键「验证加载」、查看运行日志与卸载。
 - **音乐库**：喜欢的音乐、自定义播放列表（新建 / 重命名 / 删除 / 添加歌曲）、最近播放、本地导入音频（mp3 / m4a / flac / wav 等），右上角齿轮进入设置。
 - **全屏播放页**：从封面提取主色渐变背景、可拖动进度条、播放 / 暂停 / 上一首 / 下一首、随机与循环模式、收藏、播放队列、添加到歌单；AVPlayer 快起播配置，缓冲时播放按钮与迷你条显示加载转圈，缓冲超过 12 秒提示「网络较慢，正在缓冲…」，加载失败显示「播放失败」并可一键重试。
 - **同步歌词**：自动从公开 LRCLIB 歌词库获取 LRC 歌词，切歌时立即清空上一首歌词并显示加载状态，无歌词时提示「暂无同步歌词」；随播放进度滚动并高亮当前行，点按任意行可跳转；可一键切换封面 / 歌词。
@@ -36,6 +37,11 @@ YueTune 是一个干净、纯粹的 iOS 原生音乐播放器，使用 SwiftUI +
   - 脚本元数据保存在 `UserDefaults`，脚本正文单独存放在 `Documents/js-sources/{id}.js`，不占用 `UserDefaults` 空间。
   - 脚本运行在独立的串行队列与独立 `JSContext` 中，初始化与地址解析均带 15 秒超时保护，不会卡住界面。
   - 搜索页顶部曲源徽标在启用 JS 音源时会显示「JS 音源 · 脚本名」。
+- **插件源与插件**：在「插件源与插件」中粘贴 `index.json` 地址订阅插件源，列表显示仓库名称、插件数量与更新时间，点按进入浏览全部插件（名称、版本、作者、标签、说明）；安装 / 更新按钮会实时显示进度与真实错误提示，安装前按索引提供的 `sha256` 校验安装包。
+  - `.codaplugin` 是标准 ZIP 包，内含 `plugin.json`（`id`、`name`、`version`、`author`、`description`、`main`、`host`、`permissions`，名称与说明支持纯字符串或 `zh-Hans` / `en` 本地化字典）与入口 JS 及同目录资源文件。
+  - 内置纯 Swift ZIP 解压器（Central Directory + Local File Header 解析、`Compression` 框架 deflate 解压、CRC32 校验、拒绝 `..` / 绝对路径 / 符号链接），插件文件解压到 `Documents/plugins/{id}/`，不依赖任何第三方库。
+  - 插件运行在独立的 `JavaScriptCore` 上下文与串行队列中，提供 `fetch`（异步 Promise）、`console`、`module` / `exports`、`require`、`setTimeout` / `clearTimeout`、`btoa` / `atob` 以及 `lx` 兼容层与 `coda` 宿主代理；`module.exports.activate(coda)` 插件与 LX 风格脚本都能安全加载、在日志中报告缺失的宿主能力而不会崩溃。
+  - 插件详情页可查看完整 `plugin.json` 信息、SHA256、执行「验证加载」（导出键、注册音源与最近日志缓冲区）并卸载插件。
 
 ## 构建
 
@@ -54,7 +60,7 @@ GitHub Actions 工作流会自动运行静态契约测试、编译 Release 设�
 python3 -m unittest discover -s tests -v
 ```
 
-测试覆盖工程配置、Info.plist 契约（名称、Bundle ID、后台音频、ATS）、LRC 解析规则、Swift 源码完整性、音频引擎特性（快起播、缓冲转圈、失败重试）、音乐源选择与 Audius 客户端（不按时长过滤）、多自定义音乐源持久化与旧地址迁移、扩展 JSON 解析形态、接口测试按钮、JS 音源脚本引擎（`JavaScriptCore`、`globalThis.lx`、`on` / `send` / `request`、`md5`、头部元数据解析、15 秒超时）、`JSSourceScript` 文件存储、三种导入方式（文件 / URL / 粘贴）、`project.pbxproj` 新文件注册与干净实现检查、键盘弹出时迷你播放条不顶起、搜索结果与发现页去重、顶部安全区遮罩、歌词切换清理、底部留白与深色模式自适应、迷你播放器外观以及仓库清洁检查。
+测试覆盖工程配置、Info.plist 契约（名称、Bundle ID、后台音频、ATS）、LRC 解析规则、Swift 源码完整性、音频引擎特性（快起播、缓冲转圈、失败重试）、音乐源选择与 Audius 客户端（不按时长过滤）、多自定义音乐源持久化与旧地址迁移、扩展 JSON 解析形态、接口测试按钮、JS 音源脚本引擎（`JavaScriptCore`、`globalThis.lx`、`on` / `send` / `request`、`md5`、头部元数据解析、15 秒超时）、`JSSourceScript` 文件存储、三种导入方式（文件 / URL / 粘贴）、插件源索引（`LocalizedText`、`index.json` 解析）、ZIP 解压（stored / deflate、路径穿越拒绝、SHA256 校验）、`PluginService` 安装 / 验证 / 运行时契约、插件商店界面与 `project.pbxproj` 新文件注册、键盘弹出时迷你播放条不顶起、搜索结果与发现页去重、顶部安全区遮罩、歌词切换清理、底部留白与深色模式自适应、迷你播放器外观以及仓库清洁检查。
 
 ## 说明
 
