@@ -9,6 +9,9 @@ import Combine
 final class AudioPlayerService: NSObject, ObservableObject {
     @Published var currentTrack: Track?
     @Published var isPlaying = false
+    @Published var isBuffering = false
+    @Published var isSlowBuffering = false
+    @Published var playbackError: String?
     @Published var currentTime: TimeInterval = 0
     @Published var duration: TimeInterval = 0
     @Published var queue: [Track] = []
@@ -23,10 +26,19 @@ final class AudioPlayerService: NSObject, ObservableObject {
     @Published var lyricsLoaded = false
     @Published var lyricsLoading = false
 
-    private let player = AVPlayer()
+    private let player: AVPlayer = {
+        let player = AVPlayer()
+        // Start playing as soon as the first buffer arrives instead of waiting for a large reserve.
+        player.automaticallyWaitsToMinimizeStalling = false
+        return player
+    }()
     private let defaults = UserDefaults.standard
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var timeControlObservation: NSKeyValueObservation?
+    private var itemStatusObservation: NSKeyValueObservation?
+    private var slowBufferingWorkItem: DispatchWorkItem?
+    private var wantsPlayback = false
     private var lyricTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var remoteArtwork: UIImage?
@@ -51,6 +63,7 @@ final class AudioPlayerService: NSObject, ObservableObject {
         configureAudioSession()
         configureRemoteCommands()
         addObservers()
+        configurePlayerObservers()
         addTimeObserver()
         restoreState()
     }
@@ -62,6 +75,9 @@ final class AudioPlayerService: NSObject, ObservableObject {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
         }
+        timeControlObservation?.invalidate()
+        itemStatusObservation?.invalidate()
+        slowBufferingWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -90,6 +106,118 @@ final class AudioPlayerService: NSObject, ObservableObject {
             name: AVAudioSession.routeChangeNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleItemFailedToPlayToEnd(_:)),
+            name: .AVPlayerItemFailedToPlayToEndTime,
+            object: nil
+        )
+    }
+
+    @objc private func handleItemFailedToPlayToEnd(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.failPlayback()
+        }
+    }
+
+    // MARK: - Buffering & item state
+
+    private func configurePlayerObservers() {
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            DispatchQueue.main.async {
+                self?.handleTimeControlStatus(status)
+            }
+        }
+    }
+
+    private func handleTimeControlStatus(_ status: AVPlayer.TimeControlStatus) {
+        switch status {
+        case .playing:
+            playbackError = nil
+            isPlaying = true
+            refreshBufferingState()
+        case .waitingToPlayAtSpecifiedRate:
+            refreshBufferingState()
+        case .paused:
+            if !wantsPlayback {
+                isPlaying = false
+                clearBuffering()
+            }
+            refreshBufferingState()
+        @unknown default:
+            refreshBufferingState()
+        }
+    }
+
+    private func refreshBufferingState() {
+        let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        let loadingItem: Bool
+        if wantsPlayback, let item = player.currentItem, item.status == .unknown {
+            loadingItem = true
+        } else {
+            loadingItem = false
+        }
+        let buffering = waiting || loadingItem
+        guard isBuffering != buffering else { return }
+        isBuffering = buffering
+        if buffering {
+            beginSlowBufferingWatch()
+        } else {
+            clearBuffering()
+        }
+    }
+
+    private func beginSlowBufferingWatch() {
+        slowBufferingWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isBuffering else { return }
+            self.isSlowBuffering = true
+        }
+        slowBufferingWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: work)
+    }
+
+    private func clearBuffering() {
+        slowBufferingWorkItem?.cancel()
+        slowBufferingWorkItem = nil
+        if isBuffering { isBuffering = false }
+        if isSlowBuffering { isSlowBuffering = false }
+    }
+
+    private func attachItemObservation(_ item: AVPlayerItem) {
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            let status = item.status
+            DispatchQueue.main.async {
+                self?.handleItemStatus(status)
+            }
+        }
+    }
+
+    private func handleItemStatus(_ status: AVPlayerItem.Status) {
+        switch status {
+        case .readyToPlay:
+            if let itemDuration = player.currentItem?.duration.seconds,
+               itemDuration.isFinite, itemDuration > 0 {
+                duration = itemDuration
+            }
+            refreshBufferingState()
+        case .failed:
+            failPlayback()
+        case .unknown:
+            refreshBufferingState()
+        @unknown default:
+            refreshBufferingState()
+        }
+    }
+
+    private func failPlayback() {
+        playbackError = "播放失败，请检查网络后重试"
+        wantsPlayback = false
+        isPlaying = false
+        clearBuffering()
+        updateNowPlaying()
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
@@ -223,7 +351,17 @@ final class AudioPlayerService: NSObject, ObservableObject {
             load(track: track, autoplay: true, startAt: currentTime)
             return
         }
+        if player.currentItem?.status == .failed {
+            load(track: track, autoplay: true, startAt: 0)
+            return
+        }
         configureAudioSession()
+        playbackError = nil
+        wantsPlayback = true
+        if let item = player.currentItem, item.status == .unknown {
+            isBuffering = true
+            beginSlowBufferingWatch()
+        }
         player.play()
         isPlaying = true
         updateNowPlaying()
@@ -231,10 +369,18 @@ final class AudioPlayerService: NSObject, ObservableObject {
     }
 
     func pause() {
+        wantsPlayback = false
         player.pause()
         isPlaying = false
+        clearBuffering()
         updateNowPlaying()
         persistState()
+    }
+
+    /// Reloads the current song from the start after a stream failure.
+    func retry() {
+        guard let track = currentTrack else { return }
+        load(track: track, autoplay: true, startAt: 0)
     }
 
     func togglePlayPause() {
@@ -307,7 +453,9 @@ final class AudioPlayerService: NSObject, ObservableObject {
 
     private func handleTrackEnded() {
         guard !queue.isEmpty else {
+            wantsPlayback = false
             isPlaying = false
+            clearBuffering()
             return
         }
         if repeatMode == .one {
@@ -329,7 +477,9 @@ final class AudioPlayerService: NSObject, ObservableObject {
             currentIndex = 0
             load(track: queue[0], autoplay: true, startAt: 0)
         } else {
+            wantsPlayback = false
             isPlaying = false
+            clearBuffering()
             currentTime = duration
             updateNowPlaying()
             persistState()
@@ -344,13 +494,19 @@ final class AudioPlayerService: NSObject, ObservableObject {
         currentTrack = track
         currentTime = startAt
         duration = track.duration ?? 0
-        lyrics = []
-        lyricsLoaded = false
+        resetLyrics()
         isPlaying = false
+        playbackError = nil
+        wantsPlayback = autoplay
+        clearBuffering()
         remoteArtwork = nil
 
         let item = AVPlayerItem(url: url)
+        if !url.isFileURL {
+            item.preferredForwardBufferDuration = 2.0
+        }
         player.replaceCurrentItem(with: item)
+        attachItemObservation(item)
         setupEndObserver(for: item)
 
         if startAt > 0 {
@@ -360,6 +516,10 @@ final class AudioPlayerService: NSObject, ObservableObject {
 
         if autoplay {
             configureAudioSession()
+            wantsPlayback = true
+            isBuffering = true
+            isSlowBuffering = false
+            beginSlowBufferingWatch()
             player.play()
             isPlaying = true
         }
@@ -383,11 +543,21 @@ final class AudioPlayerService: NSObject, ObservableObject {
         }
     }
 
+    /// Clears the previous song's lyrics immediately when the track changes so stale
+    /// lines never remain on screen while the new song's lyrics are fetched.
+    private func resetLyrics() {
+        lyricTask?.cancel()
+        lyrics = []
+        lyricsLoading = false
+        lyricsLoaded = false
+    }
+
     private func loadLyrics(for track: Track) {
         lyricTask?.cancel()
+        lyrics = []
+        lyricsLoaded = false
         let enabled = UserDefaults.standard.object(forKey: LibraryStore.lyricsDefaultsKey) as? Bool ?? true
         guard enabled else {
-            lyrics = []
             lyricsLoading = false
             lyricsLoaded = true
             return
@@ -396,6 +566,7 @@ final class AudioPlayerService: NSObject, ObservableObject {
         lyricTask = Task { [weak self] in
             let raw = await LyricsService.fetchLyrics(for: track)
             let lines = raw.map { LRCParser.parse($0) } ?? []
+            guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self, self.currentTrack?.id == track.id else { return }
                 self.lyrics = lines
@@ -477,7 +648,11 @@ final class AudioPlayerService: NSObject, ObservableObject {
         duration = track.duration ?? 0
 
         let item = AVPlayerItem(url: url)
+        if !url.isFileURL {
+            item.preferredForwardBufferDuration = 2.0
+        }
         player.replaceCurrentItem(with: item)
+        attachItemObservation(item)
         setupEndObserver(for: item)
         if currentTime > 0 {
             player.seek(
@@ -486,8 +661,9 @@ final class AudioPlayerService: NSObject, ObservableObject {
                 toleranceAfter: .zero
             )
         }
-        lyrics = []
-        lyricsLoaded = false
+        wantsPlayback = false
+        clearBuffering()
+        resetLyrics()
         updateNowPlaying()
         loadArtwork(for: track)
         loadLyrics(for: track)

@@ -37,6 +37,42 @@ struct Track: Identifiable, Codable, Hashable {
     }
 }
 
+extension Track {
+    /// Lowercased, whitespace-normalized identity used to collapse duplicate songs.
+    var dedupKey: String {
+        let normalizedTitle = Track.normalizedText(title)
+        let normalizedArtist = Track.normalizedText(artist)
+        return "\(normalizedTitle)|\(normalizedArtist)"
+    }
+
+    private static func normalizedText(_ value: String) -> String {
+        value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+}
+
+extension Array where Element == Track {
+    /// Removes duplicate songs (same normalized title + artist, or a repeated id),
+    /// keeping the first entry. Duration is never considered, so long mixes stay intact.
+    func deduplicated() -> [Track] {
+        var seenKeys = Set<String>()
+        var seenIDs = Set<String>()
+        var result: [Track] = []
+        result.reserveCapacity(count)
+        for track in self {
+            let key = track.dedupKey
+            guard !seenKeys.contains(key), !seenIDs.contains(track.id) else { continue }
+            seenKeys.insert(key)
+            seenIDs.insert(track.id)
+            result.append(track)
+        }
+        return result
+    }
+}
+
 /// A user-created playlist that stores its tracks directly for simple local persistence.
 struct Playlist: Identifiable, Codable, Hashable {
     var id: UUID

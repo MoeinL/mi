@@ -42,30 +42,43 @@ enum MusicSourceService {
         option: MusicSourceOption,
         customAPIURL: String
     ) async throws -> [Track] {
+        let tracks: [Track]
         switch option {
         case .itunes:
-            return try await ITunesService.shared.search(term: term, limit: limit)
+            tracks = try await ITunesService.shared.search(term: term, limit: limit)
         case .custom:
             let trimmed = customAPIURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                return try await automaticSearch(term: term, limit: limit)
+            if trimmed.isEmpty {
+                tracks = try await automaticSearch(term: term, limit: limit)
+            } else {
+                tracks = try await CustomSourceService.shared.search(term: term, apiURL: trimmed, limit: limit)
             }
-            return try await CustomSourceService.shared.search(term: term, apiURL: trimmed, limit: limit)
         case .automatic:
-            return try await automaticSearch(term: term, limit: limit)
+            tracks = try await automaticSearch(term: term, limit: limit)
         }
+        return tracks.deduplicated()
     }
 
-    /// Full-length Audius tracks first; falls back to iTunes previews on error or empty results.
+    /// Discover shelves always use the clean official iTunes catalog with deduplicated
+    /// songs, so the home page never shows duplicate re-uploads or random user avatars.
+    static func discover(term: String, limit: Int) async throws -> [Track] {
+        let tracks = try await ITunesService.shared.search(term: term, limit: limit)
+        return tracks.deduplicated()
+    }
+
+    /// Full-length Audius tracks first (all durations kept); falls back to iTunes
+    /// previews on error or empty results. Duplicate songs are collapsed by title + artist.
     static func automaticSearch(term: String, limit: Int) async throws -> [Track] {
         do {
-            let tracks = try await AudiusService.shared.search(term: term, limit: limit)
+            let found = try await AudiusService.shared.search(term: term, limit: limit)
+            let tracks = found.deduplicated()
             if !tracks.isEmpty {
                 return tracks
             }
         } catch {
             // Audius unavailable for this query: fall through to iTunes previews.
         }
-        return try await ITunesService.shared.search(term: term, limit: limit)
+        let previews = try await ITunesService.shared.search(term: term, limit: limit)
+        return previews.deduplicated()
     }
 }

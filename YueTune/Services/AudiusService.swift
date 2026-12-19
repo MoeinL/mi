@@ -98,7 +98,10 @@ final class AudiusService {
             resetHost()
             candidates = try await fetchTracks(term: trimmed, limit: limit, host: AudiusService.fallbackHost)
         }
-        let tracks = await filterPlayable(candidates)
+        // Keep every playable track regardless of length (long mixes stay searchable);
+        // only collapse duplicate songs by normalized title + artist.
+        let playable = await filterPlayable(candidates)
+        let tracks = playable.deduplicated()
         storeTracks(tracks, for: key)
         return tracks
     }

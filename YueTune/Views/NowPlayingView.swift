@@ -36,6 +36,7 @@ struct NowPlayingView: View {
                     }
                     Spacer(minLength: 8)
                     titleSection(track)
+                    statusBanner
                     progressSection
                     controlsSection
                     secondaryControls(track)
@@ -184,6 +185,43 @@ struct NowPlayingView: View {
         .padding(.bottom, 14)
     }
 
+    @ViewBuilder
+    private var statusBanner: some View {
+        if let error = player.playbackError {
+            HStack(spacing: 10) {
+                Text(error)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.white)
+                Button("重试") {
+                    player.retry()
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.18), in: Capsule())
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.red.opacity(0.35), in: Capsule())
+            .padding(.bottom, 10)
+        } else if player.isSlowBuffering {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(.white)
+                Text("网络较慢，正在缓冲…")
+                    .font(.footnote)
+                    .foregroundStyle(Color.white.opacity(0.85))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.white.opacity(0.12), in: Capsule())
+            .padding(.bottom, 10)
+        }
+    }
+
     private var progressSection: some View {
         VStack(spacing: 4) {
             Slider(
@@ -244,12 +282,21 @@ struct NowPlayingView: View {
             Button {
                 player.togglePlayPause()
             } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.08, green: 0.08, blue: 0.12))
-                    .frame(width: 68, height: 68)
-                    .background(Color.white, in: Circle())
-                    .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 6)
+                ZStack {
+                    if player.isBuffering {
+                        ProgressView()
+                            .progressViewStyle(.circular)
+                            .tint(Color(red: 0.08, green: 0.08, blue: 0.12))
+                            .scaleEffect(1.15)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.08, green: 0.08, blue: 0.12))
+                    }
+                }
+                .frame(width: 68, height: 68)
+                .background(Color.white, in: Circle())
+                .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 6)
             }
             .buttonStyle(.plain)
             .scaleEffect(player.isPlaying ? 1.0 : 1.04)

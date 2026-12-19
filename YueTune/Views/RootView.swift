@@ -38,7 +38,7 @@ struct RootView: View {
         }
         .onChange(of: player.currentTrack?.id) { _ in
             if let track = player.currentTrack {
-                library.addRecent(track)
+                library.recordRecent(track)
             }
         }
     }

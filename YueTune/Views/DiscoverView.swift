@@ -42,7 +42,7 @@ struct DiscoverView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    if !library.recents.isEmpty, selectedChip == nil {
+                    if !recentTracks.isEmpty, selectedChip == nil {
                         recentStrip
                     }
                     featuredCard
@@ -65,6 +65,11 @@ struct DiscoverView: View {
             }
             .background(Color(uiColor: .systemBackground))
             .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear
+                    .frame(height: 0)
+                    .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+            }
             .task { await loadInitial() }
             .onDisappear { chipTask?.cancel() }
         }
@@ -94,13 +99,17 @@ struct DiscoverView: View {
         }
     }
 
+    private var recentTracks: [Track] {
+        Array(library.recents.deduplicated().prefix(8))
+    }
+
     private var recentStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "最近播放", subtitle: "继续上次的旋律")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(Array(library.recents.prefix(8))) { track in
-                        SongCard(track: track, queue: library.recents, width: 128)
+                    ForEach(recentTracks) { track in
+                        SongCard(track: track, queue: recentTracks, width: 128)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -247,18 +256,14 @@ struct DiscoverView: View {
         isLoading = true
         loadFailed = false
         let definitions = shelfDefinitions
-        let option = library.sourceOption
-        let customAPIURL = library.customAPIURL
         let loaded: [MusicShelf] = await withTaskGroup(of: (Int, MusicShelf?).self) { group in
             for (index, definition) in definitions.enumerated() {
                 group.addTask {
                     do {
-                        let tracks = try await MusicSourceService.search(
-                            term: definition.term,
-                            limit: 12,
-                            option: option,
-                            customAPIURL: customAPIURL
-                        )
+                        // Discover shelves always use clean official iTunes artwork and
+                        // collapse duplicate songs so no duplicate re-uploads appear.
+                        let found = try await MusicSourceService.discover(term: definition.term, limit: 12)
+                        let tracks = found.deduplicated()
                         guard !tracks.isEmpty else { return (index, nil) }
                         return (index, MusicShelf(title: definition.title, subtitle: definition.subtitle, tracks: tracks))
                     } catch {
@@ -290,16 +295,10 @@ struct DiscoverView: View {
         chipTracks = []
         chipLoading = true
         chipTask?.cancel()
-        let option = library.sourceOption
-        let customAPIURL = library.customAPIURL
         chipTask = Task {
             do {
-                let tracks = try await MusicSourceService.search(
-                    term: chip.term,
-                    limit: 15,
-                    option: option,
-                    customAPIURL: customAPIURL
-                )
+                let found = try await MusicSourceService.discover(term: chip.term, limit: 15)
+                let tracks = found.deduplicated()
                 if Task.isCancelled { return }
                 await MainActor.run {
                     if self.selectedChip == chip.name {

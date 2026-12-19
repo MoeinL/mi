@@ -34,7 +34,7 @@ struct MiniPlayerBar: View {
                                     .font(.footnote.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text(track.artist)
+                                Text(subtitle(for: track))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -49,11 +49,19 @@ struct MiniPlayerBar: View {
                     Button {
                         player.togglePlayPause()
                     } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
-                            .contentShape(Rectangle())
+                        ZStack {
+                            if player.isBuffering {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.primary)
+                            } else {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
@@ -103,6 +111,12 @@ struct MiniPlayerBar: View {
                 y: 6
             )
         }
+    }
+
+    private func subtitle(for track: Track) -> String {
+        if player.playbackError != nil { return "播放失败" }
+        if player.isSlowBuffering { return "网络较慢，正在缓冲…" }
+        return track.artist
     }
 
     private var progress: CGFloat {

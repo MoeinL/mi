@@ -193,10 +193,10 @@ struct RecentsView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        PlayAllBar(title: "播放全部", count: library.recents.count) {
-                            player.playAll(library.recents)
+                        PlayAllBar(title: "播放全部", count: library.recents.deduplicated().count) {
+                            player.playAll(library.recents.deduplicated())
                         }
-                        TrackListView(tracks: library.recents, showAlbum: true)
+                        TrackListView(tracks: library.recents.deduplicated(), showAlbum: true)
                     }
                     .padding(.top, 8)
                     .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)

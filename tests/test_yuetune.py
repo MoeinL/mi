@@ -70,6 +70,25 @@ def active_index(lines: list[tuple[float, str]], time: float) -> int | None:
     return result
 
 
+def normalize_text(value: str) -> str:
+    return " ".join(value.strip().lower().split())
+
+
+def dedupe_tracks(tracks: list[dict]) -> list[dict]:
+    """Python mirror of Array<Track>.deduplicated() in Models/Track.swift."""
+    seen_keys: set[str] = set()
+    seen_ids: set[str] = set()
+    result: list[dict] = []
+    for track in tracks:
+        key = f"{normalize_text(track['title'])}|{normalize_text(track['artist'])}"
+        if key in seen_keys or track["id"] in seen_ids:
+            continue
+        seen_keys.add(key)
+        seen_ids.add(track["id"])
+        result.append(track)
+    return result
+
+
 def strip_swift_noise(source: str) -> str:
     """Remove comments and string literals so delimiter counts are meaningful."""
     pattern = re.compile(
@@ -85,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.1.0"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "2"', text)
+        self.assertIn('MARKETING_VERSION: "1.1.1"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "3"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -364,7 +383,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.allCases", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.0 (2)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.allCases", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.1 (3)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -387,10 +406,14 @@ class FeatureContractTests(unittest.TestCase):
             "automaticSearch",
         ]:
             self.assertIn(token, router)
-        for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
+        for rel in ["YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
             view = read(rel)
             self.assertIn("MusicSourceService.search(", view, f"{rel} should route through MusicSourceService")
             self.assertIn("library.sourceOption", view, f"{rel} should pass the selected source")
+        # Discover shelves always use the clean iTunes catalog through MusicSourceService
+        discover = read("YueTune/Views/DiscoverView.swift")
+        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertNotIn("MusicSourceService.search(", discover)
         # direct iTunes calls should only live inside the router/services
         for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
             self.assertNotIn("ITunesService.shared.search", read(rel), f"{rel} still bypasses the source picker")
@@ -557,8 +580,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.1.0;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 2;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.1.1;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 3;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -594,9 +617,236 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.1.0", readme)
+        self.assertIn("1.1.1", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
+
+
+class BufferingAndSpinnerTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = read("YueTune/Services/AudioPlayerService.swift")
+        self.now = read("YueTune/Views/NowPlayingView.swift")
+        self.mini = read("YueTune/Views/MiniPlayerBar.swift")
+
+    def test_fast_start_player_configuration(self):
+        for token in [
+            "automaticallyWaitsToMinimizeStalling = false",
+            "preferredForwardBufferDuration = 2.0",
+            "observe(\\.timeControlStatus",
+            "observe(\\.status",
+            "waitingToPlayAtSpecifiedRate",
+        ]:
+            self.assertIn(token, self.engine)
+
+    def test_published_buffering_state_and_slow_warning(self):
+        for token in [
+            "@Published var isBuffering",
+            "@Published var isSlowBuffering",
+            "@Published var playbackError",
+            "item.status == .unknown",
+            ".now() + 12",
+            "isSlowBuffering = true",
+            "播放失败",
+            "func retry()",
+        ]:
+            self.assertIn(token, self.engine)
+        self.assertIn("网络较慢，正在缓冲…", self.now)
+        self.assertIn("网络较慢，正在缓冲…", self.mini)
+
+    def test_item_failure_sets_error_and_stops_buffering(self):
+        self.assertIn("case .failed:", self.engine)
+        self.assertIn("failPlayback()", self.engine)
+        self.assertIn("AVPlayerItemFailedToPlayToEndTime", self.engine)
+        self.assertIn("clearBuffering()", self.engine)
+        self.assertIn("wantsPlayback = false", self.engine)
+
+    def test_spinner_inside_play_pause_buttons(self):
+        for name, source in [("NowPlayingView", self.now), ("MiniPlayerBar", self.mini)]:
+            self.assertIn("player.isBuffering", source, name)
+            self.assertIn("ProgressView()", source, name)
+            self.assertIn("player.togglePlayPause()", source, name)
+        # spinner sits in the same button label as the play/pause icon
+        now_idx = self.now.index("player.isBuffering")
+        toggle_idx = self.now.index("player.togglePlayPause()")
+        self.assertLess(toggle_idx, now_idx)
+        mini_idx = self.mini.index("player.isBuffering")
+        mini_toggle_idx = self.mini.index("player.togglePlayPause()")
+        self.assertLess(mini_toggle_idx, mini_idx)
+
+    def test_slow_buffering_and_error_feedback_in_now_playing(self):
+        for token in [
+            "player.isSlowBuffering",
+            "网络较慢，正在缓冲…",
+            "player.playbackError",
+            "player.retry()",
+            "重试",
+        ]:
+            self.assertIn(token, self.now)
+        self.assertIn("播放失败", self.mini)
+
+
+class DeduplicationTests(unittest.TestCase):
+    def test_track_dedup_helper_source(self):
+        track = read("YueTune/Models/Track.swift")
+        for token in [
+            "var dedupKey",
+            "func deduplicated()",
+            "lowercased()",
+            "trimmingCharacters(in: .whitespacesAndNewlines)",
+            "seenKeys.insert(key)",
+            "seenIDs.insert(track.id)",
+        ]:
+            self.assertIn(token, track)
+
+    def test_search_dedup_in_services_and_view(self):
+        for rel in [
+            "YueTune/Services/AudiusService.swift",
+            "YueTune/Services/ITunesService.swift",
+            "YueTune/Services/MusicSourceService.swift",
+            "YueTune/Views/SearchView.swift",
+        ]:
+            self.assertIn(".deduplicated()", read(rel), f"{rel} must deduplicate results")
+
+    def test_discover_and_recents_dedup(self):
+        discover = read("YueTune/Views/DiscoverView.swift")
+        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertIn("library.recents.deduplicated()", discover)
+        self.assertIn(".deduplicated()", discover)
+        library = read("YueTune/Services/LibraryStore.swift")
+        self.assertIn("func recordRecent(", library)
+        self.assertIn("$0.dedupKey == track.dedupKey", library)
+        self.assertIn("snapshot.recents.deduplicated()", library)
+        library_view = read("YueTune/Views/LibraryView.swift")
+        self.assertIn("library.recents.deduplicated()", library_view)
+
+    def test_dedup_behaviour_mirror(self):
+        tracks = [
+            {"id": "a1", "title": "Hello World", "artist": "Artist A", "duration": 200.0},
+            {"id": "a2", "title": "  hello   world ", "artist": "artist a", "duration": 200.0},
+            {"id": "a3", "title": "Long Mix", "artist": "DJ", "duration": 3086.0},
+            {"id": "a4", "title": "Long Mix", "artist": "dj", "duration": 3086.0},
+        ]
+        result = dedupe_tracks(tracks)
+        # first valid entry wins; long tracks are preserved untouched (no duration filtering)
+        self.assertEqual([t["id"] for t in result], ["a1", "a3"])
+        self.assertEqual(result[1]["duration"], 3086.0)
+        # repeated ids are collapsed even if the title differs
+        same_id = [
+            {"id": "x", "title": "One", "artist": "A"},
+            {"id": "x", "title": "Two", "artist": "A"},
+        ]
+        self.assertEqual([t["title"] for t in dedupe_tracks(same_id)], ["One"])
+
+    def test_no_duration_filter_drops_long_audius_tracks(self):
+        audius = read("YueTune/Services/AudiusService.swift")
+        for forbidden in [
+            "duration > 12",
+            "duration > 15",
+            "duration <",
+            "duration <=",
+            "720",
+            "900",
+            "1200",
+            "durationFilter",
+        ]:
+            self.assertNotIn(forbidden, audius)
+        # duration is mapped straight through from the API response
+        self.assertIn("duration: item.duration.map { Double($0) }", audius)
+        # playability filtering only rejects explicitly gone streams, never long audio
+        self.assertIn("[403, 404, 410]", audius)
+        for rel in [
+            "YueTune/Services/MusicSourceService.swift",
+            "YueTune/Services/ITunesService.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/DiscoverView.swift",
+        ]:
+            source = read(rel)
+            for forbidden in ["duration >", "duration <", "1200", "900"]:
+                self.assertNotIn(forbidden, source, f"{rel} should not filter by duration")
+
+
+class DiscoverCleanShelfTests(unittest.TestCase):
+    def test_discover_uses_clean_itunes_shelves(self):
+        discover = read("YueTune/Views/DiscoverView.swift")
+        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertNotIn("MusicSourceService.search(", discover)
+        self.assertNotIn("library.sourceOption", discover)
+        router = read("YueTune/Services/MusicSourceService.swift")
+        self.assertIn("static func discover(", router)
+        start = router.index("static func discover(")
+        block = router[start:start + 320]
+        self.assertIn("ITunesService.shared.search(term: term, limit: limit)", block)
+        self.assertIn(".deduplicated()", block)
+
+    def test_discover_top_safe_area_protection(self):
+        discover = read("YueTune/Views/DiscoverView.swift")
+        self.assertIn(".safeAreaInset(edge: .top", discover)
+        self.assertIn(".ultraThinMaterial", discover)
+        self.assertIn("ignoresSafeAreaEdges: .top", discover)
+
+    def test_search_and_library_keep_system_navigation_bars(self):
+        for rel in ["YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
+            source = read(rel)
+            self.assertIn(".navigationTitle(", source, rel)
+            self.assertNotIn(".toolbar(.hidden, for: .navigationBar)", source, rel)
+
+
+class LyricsHygieneTests(unittest.TestCase):
+    def test_switching_tracks_clears_previous_lyrics(self):
+        engine = read("YueTune/Services/AudioPlayerService.swift")
+        for token in [
+            "resetLyrics()",
+            "lyrics = []",
+            "lyricsLoading = true",
+            "lyricsLoading = false",
+            "lyricsLoaded = false",
+            "lyricsLoaded = true",
+        ]:
+            self.assertIn(token, engine)
+        load_start = engine.index("private func load(track:")
+        load_end = engine.index("private func loadArtwork(", load_start)
+        self.assertIn("resetLyrics()", engine[load_start:load_end])
+
+    def test_lyrics_view_loading_and_empty_states(self):
+        view = read("YueTune/Views/LyricsView.swift")
+        for token in ["正在加载歌词", "暂无同步歌词", "ProgressView()", "isLoading"]:
+            self.assertIn(token, view)
+
+
+class LayoutAndDarkModeTests(unittest.TestCase):
+    def test_all_scrollable_lists_clear_mini_player(self):
+        discover = read("YueTune/Views/DiscoverView.swift")
+        search = read("YueTune/Views/SearchView.swift")
+        library = read("YueTune/Views/LibraryView.swift")
+        self.assertIn("MiniPlayerLayout.listBottomPadding", discover)
+        self.assertIn("MiniPlayerLayout.listBottomPadding", search)
+        self.assertIn("MiniPlayerLayout.listBottomInset", library)
+        self.assertIn(".safeAreaInset(edge: .bottom)", library)
+        # favorites, recents, local tracks and playlist detail all clear the floating bar
+        self.assertGreaterEqual(library.count("MiniPlayerLayout.listBottomPadding"), 4)
+
+    def test_adaptive_dark_mode_colors(self):
+        for rel in [
+            "YueTune/Views/DiscoverView.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/LibraryView.swift",
+            "YueTune/Views/SettingsView.swift",
+            "YueTune/Views/MiniPlayerBar.swift",
+            "YueTune/Views/Components.swift",
+        ]:
+            source = read(rel)
+            self.assertNotIn(".preferredColorScheme(.light)", source, rel)
+            self.assertNotIn("Color(uiColor: .white)", source, rel)
+            self.assertNotIn("Color(uiColor: .black)", source, rel)
+        mini = read("YueTune/Views/MiniPlayerBar.swift")
+        for token in ["colorScheme", ".regularMaterial", "Color(uiColor: .systemBackground)"]:
+            self.assertIn(token, mini)
+        for rel in [
+            "YueTune/Views/DiscoverView.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/LibraryView.swift",
+        ]:
+            self.assertIn("systemBackground", read(rel), rel)
 
 
 if __name__ == "__main__":

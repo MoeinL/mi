@@ -90,7 +90,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.1.0 (2)").foregroundStyle(.secondary)
+                        Text("1.1.1 (3)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")

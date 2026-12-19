@@ -68,7 +68,7 @@ final class ITunesService {
             throw MusicSourceError.server(http.statusCode)
         }
         let decoded = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
-        let tracks = decoded.results.compactMap { ITunesService.track(from: $0) }
+        let tracks = decoded.results.compactMap { ITunesService.track(from: $0) }.deduplicated()
         storeTracks(tracks, for: key)
         return tracks
     }

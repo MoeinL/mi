@@ -194,7 +194,7 @@ struct SearchView: View {
                 if Task.isCancelled { return }
                 await MainActor.run {
                     if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term {
-                        self.results = found
+                        self.results = found.deduplicated()
                         self.isSearching = false
                         self.errorMessage = nil
                     }

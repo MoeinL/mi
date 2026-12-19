@@ -49,7 +49,7 @@ final class LibraryStore: ObservableObject {
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         favorites = snapshot.favorites
         playlists = snapshot.playlists
-        recents = snapshot.recents
+        recents = snapshot.recents.deduplicated()
         localTracks = snapshot.localTracks
         customAPIURL = snapshot.customAPIURL
         sourceOption = snapshot.sourceOption ?? .automatic
@@ -89,7 +89,13 @@ final class LibraryStore: ObservableObject {
     }
 
     func addRecent(_ track: Track) {
-        recents.removeAll { $0.id == track.id }
+        recordRecent(track)
+    }
+
+    /// Records a played song once: any earlier entry with the same normalized
+    /// title + artist (even from another source id) is replaced, never duplicated.
+    func recordRecent(_ track: Track) {
+        recents.removeAll { $0.id == track.id || $0.dedupKey == track.dedupKey }
         recents.insert(track, at: 0)
         if recents.count > maxRecents {
             recents = Array(recents.prefix(maxRecents))
@@ -116,7 +122,7 @@ final class LibraryStore: ObservableObject {
 
     func add(_ track: Track, to playlistID: UUID) {
         guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
-        if !playlists[index].tracks.contains(where: { $0.id == track.id }) {
+        if !playlists[index].tracks.contains(where: { $0.id == track.id || $0.dedupKey == track.dedupKey }) {
             playlists[index].tracks.append(track)
         }
     }
