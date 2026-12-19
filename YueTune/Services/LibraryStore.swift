@@ -34,7 +34,12 @@ final class LibraryStore: ObservableObject {
         }
     }
     @Published var jsSourceStatuses: [UUID: JSSourceStatus] = [:]
-    @Published var sourceOption: MusicSourceOption = .automatic { didSet { save() } }
+    /// Selected search source mode. Defaults to `.plugin`; the optional Audius
+    /// source is off unless the user explicitly enables `audiusEnabled`.
+    @Published var sourceOption: MusicSourceOption = .plugin { didSet { save() } }
+    /// Optional built-in Audius free source. OFF by default so the app stays a
+    /// pure plugin shell until the user turns it on in Settings.
+    @Published var audiusEnabled: Bool = false { didSet { save() } }
     /// Installed `.codaplugin` chosen as the search source (overrides `sourceOption`).
     @Published var activePluginID: String? {
         didSet {
@@ -73,6 +78,8 @@ final class LibraryStore: ObservableObject {
         var customAPIURL: String? = nil
         var sourceOption: MusicSourceOption?
         var lyricsEnabled: Bool
+        /// Optional built-in Audius toggle, absent in older library files.
+        var audiusEnabled: Bool? = nil
     }
 
     init() {
@@ -100,15 +107,28 @@ final class LibraryStore: ObservableObject {
             playlists = snapshot.playlists
             recents = snapshot.recents.deduplicated()
             localTracks = snapshot.localTracks
-            sourceOption = snapshot.sourceOption ?? .automatic
+            sourceOption = snapshot.sourceOption ?? .plugin
             lyricsEnabled = snapshot.lyricsEnabled
+            audiusEnabled = snapshot.audiusEnabled ?? false
             UserDefaults.standard.set(snapshot.lyricsEnabled, forKey: LibraryStore.lyricsDefaultsKey)
             legacySnapshotURL = snapshot.customAPIURL
         }
         let legacyDefaultsURL = UserDefaults.standard.string(forKey: LibraryStore.legacyCustomAPIURLDefaultsKey)
         migrateLegacyCustomSourceIfNeeded(from: [legacySnapshotURL, legacyDefaultsURL])
         if let savedPluginID = UserDefaults.standard.string(forKey: LibraryStore.activePluginDefaultsKey), !savedPluginID.isEmpty {
-            activePluginID = savedPluginID
+            let installed = PluginService.shared.loadInstalledPlugins()
+            if installed.contains(where: { $0.id == savedPluginID && $0.isEnabled }) {
+                activePluginID = savedPluginID
+            } else {
+                UserDefaults.standard.removeObject(forKey: LibraryStore.activePluginDefaultsKey)
+            }
+        }
+        // Never stay on a source that is no longer available.
+        if sourceOption == .custom && activeCustomSource == nil {
+            sourceOption = .plugin
+        }
+        if sourceOption == .audius && !audiusEnabled {
+            sourceOption = .plugin
         }
     }
 
@@ -122,10 +142,26 @@ final class LibraryStore: ObservableObject {
 
     func selectPluginSource(_ id: String) {
         activePluginID = id
+        sourceOption = .plugin
     }
 
     func clearPluginSource() {
         activePluginID = nil
+    }
+
+    /// Selects the optional built-in Audius source (only when enabled).
+    func selectAudiusSource() {
+        guard audiusEnabled else { return }
+        sourceOption = .audius
+    }
+
+    /// Explicitly toggles the optional built-in Audius source. Turning it off
+    /// always returns search routing to `.plugin`.
+    func setAudiusEnabled(_ enabled: Bool) {
+        audiusEnabled = enabled
+        if !enabled && sourceOption == .audius {
+            sourceOption = .plugin
+        }
     }
 
     private func loadCustomSources() {
@@ -180,7 +216,8 @@ final class LibraryStore: ObservableObject {
             recents: recents,
             localTracks: localTracks,
             sourceOption: sourceOption,
-            lyricsEnabled: lyricsEnabled
+            lyricsEnabled: lyricsEnabled,
+            audiusEnabled: audiusEnabled
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: fileURL, options: .atomic)
@@ -433,18 +470,13 @@ final class LibraryStore: ObservableObject {
             activeCustomSourceID = customSources.first?.id
         }
         if customSources.isEmpty && sourceOption == .custom {
-            sourceOption = .automatic
+            sourceOption = .plugin
         }
     }
 
     func selectCustomSource(_ source: CustomMusicSource) {
         activeCustomSourceID = source.id
         sourceOption = .custom
-    }
-
-    func selectBuiltInSource(_ option: MusicSourceOption) {
-        guard option != .custom else { return }
-        sourceOption = option
     }
 
     func isFavorite(_ track: Track) -> Bool {

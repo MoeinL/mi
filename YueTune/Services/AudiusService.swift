@@ -30,10 +30,32 @@ struct AudiusUser: Decodable {
     let handle: String?
 }
 
+/// Audius returns `tags` either as a JSON array or as a comma-separated
+/// string depending on the API host version; accept both shapes.
+struct AudiusTags: Decodable {
+    let values: [String]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let array = try? container.decode([String].self) {
+            values = array
+        } else if let text = try? container.decode(String.self) {
+            values = text
+                .split(separator: ",")
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        } else {
+            values = []
+        }
+    }
+}
+
 struct AudiusTrack: Decodable {
     let id: String
     let title: String?
     let duration: Int?
+    let genre: String?
+    let tags: AudiusTags?
     let artwork: AudiusArtwork?
     let user: AudiusUser?
     let isStreamable: Bool?
@@ -45,6 +67,8 @@ struct AudiusTrack: Decodable {
         case id
         case title
         case duration
+        case genre
+        case tags
         case artwork
         case user
         case isStreamable = "is_streamable"
@@ -65,6 +89,60 @@ final class AudiusService {
     static let appName = "YueTune"
     static let discoveryURL = "https://api.audius.co"
     static let fallbackHost = "https://api.audius.co"
+
+    /// Noisy / amateur upload keywords dropped by the clean quality filter.
+    static let noisyKeywords: [String] = [
+        "remix", "mashup", "slowed", "reverb", "nightcore", "sped up",
+        "bootleg", "flip", "vip edit", "dj mix", "dj set", "nonstop",
+        "club mix", "best remixes", "megamix", "type beat", "karaoke",
+        "cover", "8d audio", "bass boosted", "live set", "podcast",
+        "freestyle", "demo", "leak", "teaser", "snippet"
+    ]
+
+    /// Extremely short clips below this duration are dropped.
+    static let minimumCleanDuration: Double = 60
+
+    /// Case-insensitive whole-word / whole-phrase match against `noisyKeywords`
+    /// so words like "Demons" or "Discover" are never dropped by "demo" / "cover".
+    static func isCleanText(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        guard !lower.isEmpty else { return true }
+        for keyword in noisyKeywords {
+            let escaped = NSRegularExpression.escapedPattern(for: keyword)
+            let pattern = "(?<![a-z0-9])\(escaped)(?![a-z0-9])"
+            if lower.range(of: pattern, options: .regularExpression) != nil {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Drops noisy / amateur uploads by title, genre and tags, plus clips
+    /// shorter than 60 seconds.
+    static func isCleanItem(_ item: AudiusTrack) -> Bool {
+        if let duration = item.duration, duration > 0, Double(duration) < minimumCleanDuration {
+            return false
+        }
+        if let title = item.title, !isCleanText(title) { return false }
+        if let genre = item.genre, !isCleanText(genre) { return false }
+        if let tags = item.tags?.values, tags.contains(where: { !isCleanText($0) }) { return false }
+        return true
+    }
+
+    /// Drops noisy / amateur uploads and extremely short clips (< 60s) from a
+    /// mapped track list.
+    static func isCleanTrack(_ track: Track) -> Bool {
+        if let duration = track.duration, duration > 0, duration < minimumCleanDuration {
+            return false
+        }
+        return isCleanText(track.title)
+    }
+
+    /// Applies `isCleanTrack` while preserving order; callers deduplicate by
+    /// normalized title + artist afterwards.
+    static func filterCleanTracks(_ tracks: [Track]) -> [Track] {
+        tracks.filter { isCleanTrack($0) }
+    }
 
     private var cache: [String: [Track]] = [:]
     private var resolvedHost: String?
@@ -98,10 +176,11 @@ final class AudiusService {
             resetHost()
             candidates = try await fetchTracks(term: trimmed, limit: limit, host: AudiusService.fallbackHost)
         }
-        // Keep every playable track regardless of length (long mixes stay searchable);
-        // only collapse duplicate songs by normalized title + artist.
+        // Drop noisy / amateur uploads and clips shorter than 60 seconds, keep
+        // every remaining playable track regardless of length, and collapse
+        // duplicate songs by normalized title + artist.
         let playable = await filterPlayable(candidates)
-        let tracks = playable.deduplicated()
+        let tracks = AudiusService.filterCleanTracks(playable).deduplicated()
         storeTracks(tracks, for: key)
         return tracks
     }
@@ -145,7 +224,10 @@ final class AudiusService {
             throw MusicSourceError.server(http.statusCode)
         }
         let decoded = try JSONDecoder().decode(AudiusSearchResponse.self, from: data)
-        return Array(decoded.data.compactMap { AudiusService.track(from: $0, host: host) }.prefix(limit))
+        return Array(decoded.data
+            .filter { AudiusService.isCleanItem($0) }
+            .compactMap { AudiusService.track(from: $0, host: host) }
+            .prefix(limit))
     }
 
     /// Drops tracks whose stream is rejected by the content node (for example a

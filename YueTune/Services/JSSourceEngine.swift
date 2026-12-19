@@ -283,7 +283,7 @@ final class JSSourceEngine {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("YueTune/1.4.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("YueTune/1.5.0", forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
         do {

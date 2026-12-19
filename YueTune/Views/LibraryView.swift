@@ -449,6 +449,7 @@ struct AddSongsSheet: View {
         isSearching = true
         let option = library.sourceOption
         let customSource = library.activeCustomSource
+        let pluginID: String? = option == .plugin ? library.activePluginID : nil
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
@@ -457,7 +458,8 @@ struct AddSongsSheet: View {
                     term: term,
                     limit: 20,
                     option: option,
-                    customSource: customSource
+                    customSource: customSource,
+                    pluginID: pluginID
                 )
                 if Task.isCancelled { return }
                 await MainActor.run {

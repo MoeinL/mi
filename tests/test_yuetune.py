@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.4.0"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "8"', text)
+        self.assertIn('MARKETING_VERSION: "1.5.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "9"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -168,7 +168,6 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Services/ArtworkLoader.swift",
         "Services/AudiusService.swift",
         "Services/CustomSourceService.swift",
-        "Services/ITunesService.swift",
         "Services/JSSourceEngine.swift",
         "Services/LRCParser.swift",
         "Services/LibraryStore.swift",
@@ -339,12 +338,17 @@ class LyricsContractTests(unittest.TestCase):
 
 
 class FeatureContractTests(unittest.TestCase):
-    def test_public_music_source(self):
-        source = read("YueTune/Services/ITunesService.swift")
-        self.assertIn("https://itunes.apple.com/search", source)
-        self.assertIn("media", source)
-        self.assertIn("entity", source)
-        self.assertIn("previewUrl", source)
+    def test_itunes_builtin_source_removed(self):
+        self.assertFalse((ROOT / "YueTune" / "Services" / "ITunesService.swift").exists())
+        for rel in [
+            "YueTune/Services/MusicSourceService.swift",
+            "YueTune/Views/DiscoverView.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/SettingsView.swift",
+        ]:
+            source = read(rel)
+            self.assertNotIn("iTunes", source, rel)
+            self.assertNotIn("itunes.apple.com", source, rel)
 
     def test_custom_source_support(self):
         source = read("YueTune/Services/CustomSourceService.swift")
@@ -353,12 +357,19 @@ class FeatureContractTests(unittest.TestCase):
         self.assertIn("artwork_url", source)
         self.assertIn("results", source)
 
-    def test_discover_chips_and_shelves(self):
+    def test_discover_plugin_shelves_and_empty_state(self):
         source = read("YueTune/Views/DiscoverView.swift")
-        for chip in ["流行", "华语", "欧美", "日语", "纯音乐", "摇滚"]:
-            self.assertIn(chip, source)
-        self.assertIn("最近播放", source)
-        self.assertIn("每日精选", source)
+        for token in [
+            "PluginService.shared.discoverShelves()",
+            "尚未添加音乐插件",
+            "添加插件源并安装插件后即可浏览推荐与听歌",
+            "去添加插件源",
+            "最近播放",
+            "ForEach(pluginShelves)",
+        ]:
+            self.assertIn(token, source, token)
+        for removed in ["每日精选", "音乐源", "iTunes", "AudiusService"]:
+            self.assertNotIn(removed, source, removed)
 
     def test_now_playing_features(self):
         source = read("YueTune/Views/NowPlayingView.swift")
@@ -394,16 +405,30 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.4.0 (8)"]:
+        for token in ["插件源与插件", "JS 音源脚本", "自定义 JSON 接口", "内置 Audius 免费曲源", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.5.0 (9)"]:
             self.assertIn(token, source)
+        for removed in ["MusicSourceOption.builtInOptions", "selectBuiltInSource", "iTunes", "默认完整曲源"]:
+            self.assertNotIn(removed, source)
 
     def test_source_picker_persistence(self):
         lib = read("YueTune/Services/LibraryStore.swift")
-        self.assertIn("@Published var sourceOption: MusicSourceOption = .automatic", lib)
-        self.assertIn("snapshot.sourceOption ?? .automatic", lib)
+        self.assertIn("@Published var sourceOption: MusicSourceOption = .plugin", lib)
+        self.assertIn("snapshot.sourceOption ?? .plugin", lib)
         self.assertIn("sourceOption: sourceOption", lib)
+        self.assertIn("@Published var audiusEnabled: Bool = false", lib)
+        self.assertIn("audiusEnabled = snapshot.audiusEnabled ?? false", lib)
+        self.assertIn("audiusEnabled: audiusEnabled", lib)
         picker = read("YueTune/Services/MusicSourceService.swift")
-        for token in ["enum MusicSourceOption", "case automatic", "case itunes", "case custom", "默认完整曲源", "iTunes 试听", "自定义源"]:
+        for token in [
+            "enum MusicSourceOption",
+            "case plugin",
+            "case custom",
+            "case audius",
+            "插件源",
+            "自定义 JSON 接口",
+            "Audius 免费曲源",
+            "case \"audius\":",
+        ]:
             self.assertIn(token, picker)
 
     def test_source_routing_uses_selected_option(self):
@@ -412,23 +437,25 @@ class FeatureContractTests(unittest.TestCase):
             "static func search(",
             "option: MusicSourceOption",
             "customSource: CustomMusicSource?",
-            "ITunesService.shared.search",
-            "CustomSourceService.shared.search",
-            "AudiusService.shared.search",
-            "automaticSearch",
+            "PluginService.shared.search(pluginID:",
+            "firstSearchablePluginID()",
+            "CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)",
+            "AudiusService.shared.search(term: term, limit: limit)",
         ]:
             self.assertIn(token, router)
+        for removed in ["ITunesService", "iTunes", "automaticSearch"]:
+            self.assertNotIn(removed, router)
         for rel in ["YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
             view = read(rel)
             self.assertIn("MusicSourceService.search(", view, f"{rel} should route through MusicSourceService")
             self.assertIn("library.sourceOption", view, f"{rel} should pass the selected source")
-        # Discover shelves always use the clean iTunes catalog through MusicSourceService
+        # Discover renders plugin shelves only; optional Audius shelf is gated by audiusEnabled
         discover = read("YueTune/Views/DiscoverView.swift")
-        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertIn("PluginService.shared.discoverShelves()", discover)
+        self.assertIn("MusicSourceService.audiusDiscover(", discover)
         self.assertNotIn("MusicSourceService.search(", discover)
-        # direct iTunes calls should only live inside the router/services
         for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
-            self.assertNotIn("ITunesService.shared.search", read(rel), f"{rel} still bypasses the source picker")
+            self.assertNotIn("ITunesService", read(rel), f"{rel} still references iTunes")
 
     def test_audius_public_client(self):
         source = read("YueTune/Services/AudiusService.swift")
@@ -593,8 +620,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.4.0;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 8;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.5.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 9;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -630,7 +657,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.4.0", readme)
+        self.assertIn("1.5.0", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -714,7 +741,6 @@ class DeduplicationTests(unittest.TestCase):
     def test_search_dedup_in_services_and_view(self):
         for rel in [
             "YueTune/Services/AudiusService.swift",
-            "YueTune/Services/ITunesService.swift",
             "YueTune/Services/MusicSourceService.swift",
             "YueTune/Views/SearchView.swift",
         ]:
@@ -722,7 +748,7 @@ class DeduplicationTests(unittest.TestCase):
 
     def test_discover_and_recents_dedup(self):
         discover = read("YueTune/Views/DiscoverView.swift")
-        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertIn("PluginService.shared.discoverShelves()", discover)
         self.assertIn("library.recents.deduplicated()", discover)
         self.assertIn(".deduplicated()", discover)
         library = read("YueTune/Services/LibraryStore.swift")
@@ -750,26 +776,30 @@ class DeduplicationTests(unittest.TestCase):
         ]
         self.assertEqual([t["title"] for t in dedupe_tracks(same_id)], ["One"])
 
-    def test_no_duration_filter_drops_long_audius_tracks(self):
+    def test_clean_filter_never_drops_long_audius_tracks(self):
         audius = read("YueTune/Services/AudiusService.swift")
+        # Only a short-clip floor (< 60s) exists; no upper duration cap drops long mixes.
         for forbidden in [
             "duration > 12",
             "duration > 15",
-            "duration <",
-            "duration <=",
+            "duration > 60",
+            "duration > 720",
+            "duration > 900",
+            "duration > 1200",
             "720",
             "900",
             "1200",
             "durationFilter",
         ]:
             self.assertNotIn(forbidden, audius)
+        self.assertIn("static let minimumCleanDuration: Double = 60", audius)
+        self.assertIn("duration < minimumCleanDuration", audius)
         # duration is mapped straight through from the API response
         self.assertIn("duration: item.duration.map { Double($0) }", audius)
         # playability filtering only rejects explicitly gone streams, never long audio
         self.assertIn("[403, 404, 410]", audius)
         for rel in [
             "YueTune/Services/MusicSourceService.swift",
-            "YueTune/Services/ITunesService.swift",
             "YueTune/Views/SearchView.swift",
             "YueTune/Views/DiscoverView.swift",
         ]:
@@ -779,17 +809,24 @@ class DeduplicationTests(unittest.TestCase):
 
 
 class DiscoverCleanShelfTests(unittest.TestCase):
-    def test_discover_uses_clean_itunes_shelves(self):
+    def test_discover_uses_only_plugin_shelves_and_optional_audius(self):
         discover = read("YueTune/Views/DiscoverView.swift")
-        self.assertIn("MusicSourceService.discover(", discover)
+        self.assertIn("PluginService.shared.discoverShelves()", discover)
         self.assertNotIn("MusicSourceService.search(", discover)
         self.assertNotIn("library.sourceOption", discover)
+        self.assertNotIn("ITunesService", discover)
+        self.assertNotIn("iTunes", discover)
+        self.assertIn("music.note", discover)
+        self.assertIn("shelfCard(", discover)
+        # Audius shelf is only built behind the user-enabled audiusOn gate
+        gate_idx = discover.index("let audiusOn = library.audiusEnabled")
+        gate_block = discover[gate_idx:gate_idx + 400]
+        self.assertIn("if audiusOn,", gate_block)
+        self.assertIn("MusicSourceService.audiusDiscover(", gate_block)
         router = read("YueTune/Services/MusicSourceService.swift")
-        self.assertIn("static func discover(", router)
-        start = router.index("static func discover(")
-        block = router[start:start + 320]
-        self.assertIn("ITunesService.shared.search(term: term, limit: limit)", block)
-        self.assertIn(".deduplicated()", block)
+        self.assertIn("static func audiusDiscover(", router)
+        self.assertIn("AudiusService.shared.search(term: term, limit: limit)", router)
+        self.assertNotIn("ITunesService", router)
 
     def test_discover_top_safe_area_protection(self):
         discover = read("YueTune/Views/DiscoverView.swift")
@@ -1043,7 +1080,7 @@ class MultiSourceManagerTests(unittest.TestCase):
             "func updateCustomSource(_ source: CustomMusicSource)",
             "func deleteCustomSource(_ source: CustomMusicSource)",
             "func selectCustomSource(_ source: CustomMusicSource)",
-            "func selectBuiltInSource(_ option: MusicSourceOption)",
+            "func selectPluginSource(_ id: String)",
             "var activeCustomSource: CustomMusicSource?",
             "var activeCustomAPIURL: String",
             "UserDefaults.standard",
@@ -1061,16 +1098,23 @@ class MultiSourceManagerTests(unittest.TestCase):
         ]:
             self.assertIn(token, self.store)
 
-    def test_builtin_sources_and_custom_list_ui(self):
+    def test_optional_audius_and_custom_list_ui(self):
         for token in [
-            '"默认完整曲源 · Audius"',
-            '"iTunes 试听"',
-            "static let builtInOptions: [MusicSourceOption] = [.automatic, .itunes]",
+            "enum MusicSourceOption",
+            "case plugin",
+            "case custom",
+            "case audius",
+            '"插件源"',
+            '"自定义 JSON 接口"',
+            '"Audius 免费曲源"',
         ]:
             self.assertIn(token, self.router)
+        self.assertNotIn("builtInOptions", self.router)
         for token in [
-            "ForEach(MusicSourceOption.builtInOptions)",
-            'Text("自定义音乐源")',
+            'Text("插件源与插件")',
+            'Text("JS 音源脚本")',
+            'Text("自定义 JSON 接口")',
+            'Text("内置 Audius 免费曲源")',
             "ForEach(library.customSources)",
             ".swipeActions(edge: .trailing",
             "Menu {",
@@ -1084,6 +1128,13 @@ class MultiSourceManagerTests(unittest.TestCase):
             'TextField("https://example.com/api/search?q={query}", text: $urlTemplate)',
         ]:
             self.assertIn(token, self.settings)
+        for removed in [
+            "MusicSourceOption.builtInOptions",
+            "selectBuiltInSource",
+            "iTunes",
+            "默认完整曲源",
+        ]:
+            self.assertNotIn(removed, self.settings)
 
     def test_test_button_calls_real_endpoint_and_shows_result(self):
         for token in [
@@ -1179,13 +1230,13 @@ class CustomSourceParsingTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.source)
 
 
-class Version140ContractTests(unittest.TestCase):
+class Version150ContractTests(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertIn('MARKETING_VERSION: "1.4.0"', read("project.yml"))
-        self.assertIn('CURRENT_PROJECT_VERSION: "8"', read("project.yml"))
+        self.assertIn('MARKETING_VERSION: "1.5.0"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "9"', read("project.yml"))
         pbx = read("NOCTRA.xcodeproj/project.pbxproj")
-        self.assertEqual(pbx.count("MARKETING_VERSION = 1.4.0;"), 2)
-        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 8;"), 2)
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.5.0;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 9;"), 2)
         for name in [
             "CustomMusicSource.swift",
             "JSSourceEngine.swift",
@@ -1200,15 +1251,19 @@ class Version140ContractTests(unittest.TestCase):
             "PluginAccountView.swift",
         ]:
             self.assertIn(f"{name} in Sources", pbx, name)
-        self.assertIn("1.4.0 (8)", read("YueTune/Views/SettingsView.swift"))
-        self.assertIn("YueTune/1.4.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
-        self.assertIn("YueTune/1.4.0", read("YueTune/Services/PluginService.swift"))
+        self.assertNotIn("ITunesService.swift", pbx)
+        self.assertIn("AudiusService.swift", pbx)
+        self.assertIn("1.5.0 (9)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.5.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertIn("YueTune/1.5.0", read("YueTune/Services/PluginService.swift"))
+        self.assertIn("YueTune/1.5.0", read("YueTune/Services/JSSourceEngine.swift"))
         readme = read("README.md")
-        self.assertIn("1.4.0", readme)
-        self.assertIn("Build 8", readme)
-        self.assertIn("自定义音乐源", readme)
+        self.assertIn("1.5.0", readme)
+        self.assertIn("Build 9", readme)
+        self.assertIn("自定义 JSON 接口", readme)
         self.assertIn("JS 音源脚本", readme)
         self.assertIn("插件源与插件", readme)
+        self.assertIn("内置 Audius 免费曲源", readme)
         self.assertIn(".codaplugin", readme)
         self.assertIn("index.json", readme)
 
@@ -1228,6 +1283,8 @@ class Version140ContractTests(unittest.TestCase):
             self.assertNotIn("1.2.0", source, rel)
             self.assertNotIn("1.3.0", source, rel)
             self.assertNotIn("1.3.1", source, rel)
+            self.assertNotIn("1.4.0", source, rel)
+            self.assertNotIn("Build 8", source, rel)
 
 
 # ---------------------------------------------------------------------------
@@ -1540,7 +1597,7 @@ class JSSourceEngineContractTests(unittest.TestCase):
             "static func downloadScript(from urlString: String) async throws -> String",
             "URLSession.shared.data(for: request)",
             "HTTP \\(http.statusCode)",
-            "YueTune/1.4.0",
+            "YueTune/1.5.0",
         ]:
             self.assertIn(token, self.engine, token)
 
@@ -1637,14 +1694,19 @@ class JSSourceImportUITests(unittest.TestCase):
 
     def test_settings_has_js_source_section_alongside_custom_json_sources(self):
         for token in [
-            'Text("自定义音乐源")',
+            'Text("插件源与插件")',
             'Text("JS 音源脚本")',
+            'Text("自定义 JSON 接口")',
             "JSSourcesView()",
             "ForEach(library.customSources)",
             "CustomSourceEditorView(existing: editingSource)",
         ]:
             self.assertIn(token, self.settings, token)
-        self.assertLess(self.settings.index('Text("自定义音乐源")'), self.settings.index('Text("JS 音源脚本")'))
+        plugin_idx = self.settings.index('Text("插件源与插件")')
+        js_idx = self.settings.index('Text("JS 音源脚本")')
+        custom_idx = self.settings.index('Text("自定义 JSON 接口")')
+        self.assertLess(plugin_idx, js_idx)
+        self.assertLess(js_idx, custom_idx)
 
     def test_list_row_shows_name_version_author_tags_and_status(self):
         for token in [
@@ -1739,16 +1801,19 @@ class JSSourcePlaybackHookTests(unittest.TestCase):
         ]:
             self.assertIn(token, self.player, token)
 
-    def test_existing_sources_untouched(self):
+    def test_plugin_custom_and_optional_audius_sources(self):
         for token in [
+            "PluginService.shared.search(pluginID:",
+            "firstSearchablePluginID()",
             "AudiusService.shared.search(term: term, limit: limit)",
-            "ITunesService.shared.search(term: term, limit: limit)",
             "CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)",
-            "case .automatic",
-            "case .itunes",
+            "case .plugin",
+            "case .audius",
             "case .custom",
         ]:
             self.assertIn(token, self.router, token)
+        self.assertNotIn("ITunesService", self.router)
+        self.assertNotIn("iTunes", self.router)
 
     def test_engine_has_track_musicinfo_and_convenience_resolver(self):
         engine = read("YueTune/Services/JSSourceEngine.swift")
@@ -2118,7 +2183,7 @@ class PluginServiceContractTests(unittest.TestCase):
             'static let repositoriesDefaultsKey = "yuetune.plugins.repositories"',
             'static let installedDefaultsKey = "yuetune.plugins.installed"',
             'static let pluginsFolderName = "plugins"',
-            'static let userAgent = "YueTune/1.4.0"',
+            'static let userAgent = "YueTune/1.5.0"',
             "var pluginsDirectory: URL",
             "func pluginDirectory(for id: String) -> URL",
             "func loadRepositories() -> [PluginRepository]",
@@ -2209,15 +2274,20 @@ class PluginStoreViewContractTests(unittest.TestCase):
         self.view = read("YueTune/Views/PluginStoreView.swift")
         self.settings = read("YueTune/Views/SettingsView.swift")
 
-    def test_settings_integrates_plugin_section_next_to_js_and_custom_sources(self):
+    def test_settings_plugin_section_is_first_then_js_and_custom_json_and_audius(self):
         self.assertIn('Text("插件源与插件")', self.settings)
         self.assertIn("PluginStoreView()", self.settings)
-        settings_index = self.settings.index('Text("插件源与插件")')
-        self.assertGreater(settings_index, self.settings.index('Text("JS 音源脚本")'))
-        self.assertLess(settings_index, self.settings.index('Section("歌词")'))
-        self.assertIn('Text("自定义音乐源")', self.settings)
-        self.assertIn('Text("JS 音源脚本")', self.settings)
+        plugin_idx = self.settings.index('Text("插件源与插件")')
+        js_idx = self.settings.index('Text("JS 音源脚本")')
+        custom_idx = self.settings.index('Text("自定义 JSON 接口")')
+        audius_idx = self.settings.index('Text("内置 Audius 免费曲源")')
+        lyrics_idx = self.settings.index('Section("歌词")')
+        self.assertLess(plugin_idx, js_idx)
+        self.assertLess(js_idx, custom_idx)
+        self.assertLess(custom_idx, audius_idx)
+        self.assertLess(audius_idx, lyrics_idx)
         self.assertIn("JSSourcesView()", self.settings)
+        self.assertIn("library.setAudiusEnabled($0)", self.settings)
 
     def test_repository_list_and_add_sheet(self):
         for token in [
@@ -2649,11 +2719,11 @@ class PluginHostRuntimeContractTests(unittest.TestCase):
             "readableError",
             "请到「设置 → 插件详情 → 账号登录」完成登录",
             "播放解析",
-            "ForEach(pluginSources)",
+            "ForEach(searchablePlugins)",
         ]:
             self.assertIn(token, search, token)
         router = read("YueTune/Services/MusicSourceService.swift")
-        for token in ["pluginID: String? = nil", "PluginService.shared.search(pluginID: pluginID", "pluginID: pluginID"]:
+        for token in ["pluginID: String? = nil", "PluginService.shared.search(pluginID:"]:
             self.assertIn(token, router, token)
         library = read("YueTune/Services/LibraryStore.swift")
         for token in ["@Published var activePluginID: String?", "yuetune.plugins.activeSourceID", "func selectPluginSource(", "func clearPluginSource()"]:
@@ -2677,9 +2747,10 @@ class PluginHostRuntimeContractTests(unittest.TestCase):
         for token in [
             "@State private var pluginShelves: [MusicShelf] = []",
             "PluginService.shared.discoverShelves()",
-            "private func loadPluginShelves() async -> [MusicShelf]",
+            "private func loadPluginShelves() async",
             "ForEach(pluginShelves)",
             ".pluginStoreDidChange",
+            "let audiusOn = library.audiusEnabled",
         ]:
             self.assertIn(token, discover, token)
 
@@ -2726,6 +2797,260 @@ class PluginHostRuntimeContractTests(unittest.TestCase):
             "static let pluginAccountDidChange",
         ]:
             self.assertIn(token, self.models, token)
+
+
+# ---------------------------------------------------------------------------
+# Python mirror of AudiusService clean quality filter (kept in sync with
+# YueTune/Services/AudiusService.swift)
+# ---------------------------------------------------------------------------
+
+NOISY_KEYWORDS = [
+    "remix", "mashup", "slowed", "reverb", "nightcore", "sped up",
+    "bootleg", "flip", "vip edit", "dj mix", "dj set", "nonstop",
+    "club mix", "best remixes", "megamix", "type beat", "karaoke",
+    "cover", "8d audio", "bass boosted", "live set", "podcast",
+    "freestyle", "demo", "leak", "teaser", "snippet",
+]
+
+
+def is_clean_text(text: str) -> bool:
+    lower = (text or "").lower()
+    if not lower:
+        return True
+    for keyword in NOISY_KEYWORDS:
+        escaped = re.escape(keyword)
+        if re.search(rf"(?<![a-z0-9]){escaped}(?![a-z0-9])", lower):
+            return False
+    return True
+
+
+def is_clean_track(track: dict) -> bool:
+    duration = track.get("duration")
+    if duration is not None and 0 < duration < 60:
+        return False
+    return is_clean_text(track.get("title") or "")
+
+
+def is_clean_item(item: dict) -> bool:
+    duration = item.get("duration")
+    if duration is not None and 0 < duration < 60:
+        return False
+    if not is_clean_text(item.get("title") or ""):
+        return False
+    if not is_clean_text(item.get("genre") or ""):
+        return False
+    tags = item.get("tags") or []
+    if isinstance(tags, str):
+        tags = [part.strip() for part in tags.split(",") if part.strip()]
+    return all(is_clean_text(tag) for tag in tags)
+
+
+def filter_clean_tracks(tracks: list[dict]) -> list[dict]:
+    return dedupe_tracks([track for track in tracks if is_clean_track(track)])
+
+
+class AudiusCleanFilterTests(unittest.TestCase):
+    def setUp(self):
+        self.audius = read("YueTune/Services/AudiusService.swift")
+
+    def test_filter_helpers_exist_in_swift(self):
+        for token in [
+            "static let noisyKeywords: [String]",
+            "static let minimumCleanDuration: Double = 60",
+            "static func isCleanText(_ text: String) -> Bool",
+            "static func isCleanItem(_ item: AudiusTrack) -> Bool",
+            "static func isCleanTrack(_ track: Track) -> Bool",
+            "static func filterCleanTracks(_ tracks: [Track]) -> [Track]",
+            "filterCleanTracks(playable).deduplicated()",
+            "decoded.data\n            .filter { AudiusService.isCleanItem($0) }",
+            "let genre: String?",
+            "let tags: AudiusTags?",
+            "struct AudiusTags: Decodable",
+            "NSRegularExpression.escapedPattern(for: keyword)",
+        ]:
+            self.assertIn(token, self.audius, token)
+        for keyword in NOISY_KEYWORDS:
+            self.assertIn(f'"{keyword}"', self.audius, keyword)
+
+    def test_noisy_keyword_filter_mirror(self):
+        for noisy in [
+            "Song (Remix)", "MASHUP 2024", "slowed + reverb", "Nightcore version",
+            "sped up", "Bootleg edit", "flip mix", "VIP EDIT", "DJ Mix vol 2",
+            "dj set live", "Nonstop hits", "Club Mix", "Best Remixes", "MegaMix",
+            "Type Beat 2024", "Karaoke version", "Cover of Something", "8D Audio",
+            "Bass Boosted", "Live Set", "Podcast ep 1", "Freestyle session",
+            "Demo track", "Leak", "Teaser", "Snippet",
+        ]:
+            self.assertFalse(is_clean_text(noisy), noisy)
+        # Whole-word boundaries keep real songs like "Demons" / "Discover" alive
+        for clean in ["Demons", "Discover", "Peaceful Piano", "Night Drive", "Hello", "情歌"]:
+            self.assertTrue(is_clean_text(clean), clean)
+
+    def test_short_clips_dropped_and_long_tracks_kept(self):
+        tracks = [
+            {"id": "short", "title": "Short Clip", "artist": "A", "duration": 30.0},
+            {"id": "edge", "title": "Exactly One Minute", "artist": "B", "duration": 60.0},
+            {"id": "long", "title": "Long Mix", "artist": "C", "duration": 3086.0},
+            {"id": "remix", "title": "Song (Remix)", "artist": "D", "duration": 200.0},
+            {"id": "dup1", "title": "Hello", "artist": "E", "duration": 180.0},
+            {"id": "dup2", "title": " hello ", "artist": "e", "duration": 180.0},
+        ]
+        result = filter_clean_tracks(tracks)
+        self.assertEqual([t["id"] for t in result], ["edge", "long", "dup1"])
+        self.assertTrue(is_clean_item({"title": "Song", "duration": 61, "genre": "Pop", "tags": ["chill"]}))
+        self.assertFalse(is_clean_item({"title": "Song", "duration": 61, "genre": "Remix", "tags": []}))
+        self.assertFalse(is_clean_item({"title": "Song", "duration": 61, "genre": "Pop", "tags": ["nightcore"]}))
+        self.assertFalse(is_clean_item({"title": "Song", "duration": 45, "genre": "Pop", "tags": []}))
+        self.assertTrue(is_clean_item({"title": "Demons", "duration": 61, "genre": "Rock", "tags": ["rock"]}))
+
+
+class PluginShellV150Tests(unittest.TestCase):
+    def test_itunes_removed_everywhere_in_app(self):
+        self.assertFalse((ROOT / "YueTune" / "Services" / "ITunesService.swift").exists())
+        for rel in [
+            "YueTune/Services/MusicSourceService.swift",
+            "YueTune/Views/DiscoverView.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/SettingsView.swift",
+            "YueTune/Services/LibraryStore.swift",
+            "YueTune/Services/AudioPlayerService.swift",
+            "README.md",
+        ]:
+            source = read(rel)
+            self.assertNotIn("iTunes", source, rel)
+            self.assertNotIn("itunes.apple.com", source, rel)
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        self.assertNotIn("ITunesService.swift", pbx)
+        self.assertIn("AudiusService.swift in Sources", pbx)
+
+    def test_audius_defaults_off_and_pure_empty_shell(self):
+        lib = read("YueTune/Services/LibraryStore.swift")
+        self.assertIn("@Published var audiusEnabled: Bool = false", lib)
+        self.assertIn("audiusEnabled = snapshot.audiusEnabled ?? false", lib)
+        self.assertIn("audiusEnabled: audiusEnabled", lib)
+        self.assertIn("func setAudiusEnabled(_ enabled: Bool)", lib)
+        self.assertIn("func selectAudiusSource()", lib)
+        search = read("YueTune/Views/SearchView.swift")
+        self.assertIn("尚未添加音乐插件", search)
+        self.assertIn("去添加插件源", search)
+        self.assertIn("if library.audiusEnabled", search)
+        self.assertIn("library.selectAudiusSource()", search)
+        discover = read("YueTune/Views/DiscoverView.swift")
+        self.assertIn("尚未添加音乐插件", discover)
+        self.assertIn("添加插件源并安装插件后即可浏览推荐与听歌", discover)
+        self.assertIn("去添加插件源", discover)
+        self.assertIn("let audiusOn = library.audiusEnabled", discover)
+        self.assertIn("if audiusOn,", discover)
+        gate_idx = discover.index("let audiusOn = library.audiusEnabled")
+        gate_block = discover[gate_idx:gate_idx + 450]
+        self.assertIn("MusicSourceService.audiusDiscover(", gate_block)
+
+    def test_settings_optional_audius_toggle_below_plugin_and_js(self):
+        settings = read("YueTune/Views/SettingsView.swift")
+        self.assertIn('Text("插件源与插件")', settings)
+        self.assertIn('Text("JS 音源脚本")', settings)
+        self.assertIn('Text("自定义 JSON 接口")', settings)
+        self.assertIn('Text("内置 Audius 免费曲源")', settings)
+        self.assertIn("library.setAudiusEnabled($0)", settings)
+        plugin_idx = settings.index('Text("插件源与插件")')
+        js_idx = settings.index('Text("JS 音源脚本")')
+        custom_idx = settings.index('Text("自定义 JSON 接口")')
+        audius_idx = settings.index('Text("内置 Audius 免费曲源")')
+        lyrics_idx = settings.index('Section("歌词")')
+        self.assertLess(plugin_idx, js_idx)
+        self.assertLess(js_idx, custom_idx)
+        self.assertLess(custom_idx, audius_idx)
+        self.assertLess(audius_idx, lyrics_idx)
+        self.assertNotIn("MusicSourceOption.builtInOptions", settings)
+        self.assertNotIn("selectBuiltInSource", settings)
+        self.assertIn('Text("1.5.0 (9)")', settings)
+
+    def test_discover_and_search_never_call_removed_builtin_sources(self):
+        for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift"]:
+            source = read(rel)
+            for banned in [
+                "AudiusService",
+                "ITunesService",
+                "iTunes",
+                "MusicSourceService.discover(",
+                "automaticSearch",
+            ]:
+                self.assertNotIn(banned, source, f"{rel} still references {banned}")
+        router = read("YueTune/Services/MusicSourceService.swift")
+        self.assertNotIn("ITunesService", router)
+        self.assertNotIn("iTunes", router)
+        self.assertIn("PluginService.shared.search(pluginID:", router)
+        self.assertIn("firstSearchablePluginID()", router)
+        self.assertIn("CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)", router)
+        self.assertIn("AudiusService.shared.search(term: term, limit: limit)", router)
+        player = read("YueTune/Services/AudioPlayerService.swift")
+        self.assertNotIn("Audius", player)
+        self.assertNotIn("iTunes", player)
+        for token in [
+            "PluginService.shared.resolveStreamURL(pluginID: pluginID, track: track)",
+            "PluginService.shared.resolveWithResolverPlugins(track: track)",
+            "JSSourceEngine.shared.resolveStreamURL(for: track)",
+            "没有可用的播放来源，请先添加音乐插件",
+            "LyricsService.fetchLyrics(for: track)",
+        ]:
+            self.assertIn(token, player, token)
+        plugin_lyrics = player.index("PluginService.shared.fetchLyrics(pluginID: pluginID, track: track)")
+        fallback_lyrics = player.index("LyricsService.fetchLyrics(for: track)")
+        self.assertLess(plugin_lyrics, fallback_lyrics)
+
+    def test_clean_empty_states_with_add_plugin_source_button(self):
+        for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift"]:
+            source = read(rel)
+            self.assertIn("尚未添加音乐插件", source, rel)
+            self.assertIn("去添加插件源", source, rel)
+            self.assertIn("music.note", source, rel)
+            self.assertIn("@State private var showSettings = false", source, rel)
+            self.assertIn("showSettings = true", source, rel)
+            self.assertIn("SettingsView()", source, rel)
+
+    def test_search_defaults_to_first_searchable_plugin(self):
+        search = read("YueTune/Views/SearchView.swift")
+        for token in [
+            "private var activeSearchPlugin: PluginSearchSource?",
+            "library.activePluginID == nil",
+            "let first = searchable.first",
+            "library.selectPluginSource(first.id)",
+            "ForEach(searchablePlugins)",
+            "library.selectPluginSource(plugin.id)",
+        ]:
+            self.assertIn(token, search, token)
+        service = read("YueTune/Services/PluginService.swift")
+        self.assertIn("func firstSearchablePluginID() async -> String?", service)
+        self.assertIn("sources.first(where: { $0.canSearch })?.id", service)
+
+    def test_plugin_search_home_charts_playback_and_login_host_bridge_intact(self):
+        service = read("YueTune/Services/PluginService.swift")
+        for token in [
+            "search@1.searchSongs",
+            "playback.audio@1",
+            "getAudioSource",
+            "coda.home@1",
+            "getHomeFeed",
+            "coda.charts@1",
+            "getToplists",
+            "getToplistPreview",
+            "auth@1",
+            "createQr",
+            "checkLogin",
+            "sendSmsCode",
+            "smsLogin",
+            "webLogin",
+            "openWebSession",
+            "fetchLyrics",
+        ]:
+            self.assertIn(token, service, token)
+        account = read("YueTune/Views/PluginAccountView.swift")
+        for token in ["扫码登录", "短信登录", "打开网页登录", "退出登录"]:
+            self.assertIn(token, account, token)
+        web = read("YueTune/Services/PluginWebViewHost.swift")
+        for token in ["openPage(", "openWebSession(", "codaFetch", "finishCookieName"]:
+            self.assertIn(token, web, token)
+
 
 
 if __name__ == "__main__":

@@ -610,6 +610,21 @@ final class AudioPlayerService: NSObject, ObservableObject {
             return
         }
 
+        // No installed plugin, active JS source, or direct stream: fail honestly
+        // instead of falling back to any built-in music source.
+        guard let urlString = track.streamURL, !urlString.isEmpty, URL(string: urlString) != nil else {
+            currentTrack = track
+            currentTime = startAt
+            duration = track.duration ?? 0
+            resetLyrics()
+            wantsPlayback = false
+            player.pause()
+            clearBuffering()
+            loadArtwork(for: track)
+            loadLyrics(for: track)
+            failPlayback(message: "没有可用的播放来源，请先添加音乐插件")
+            return
+        }
         startPlayback(track: track, autoplay: autoplay, startAt: startAt)
     }
 

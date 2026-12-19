@@ -57,7 +57,7 @@ final class PluginService {
     static let installedDefaultsKey = "yuetune.plugins.installed"
     static let accountStateDefaultsKey = "yuetune.plugins.accountState"
     static let pluginsFolderName = "plugins"
-    static let userAgent = "YueTune/1.4.0"
+    static let userAgent = "YueTune/1.5.0"
 
     private let defaults = UserDefaults.standard
     private let runtimeLock = NSLock()
@@ -737,6 +737,13 @@ extension PluginService {
     /// Enabled installed plugins.
     func activePlugins() -> [InstalledPlugin] {
         loadInstalledPlugins().filter { $0.isEnabled }
+    }
+
+    /// Id of the first enabled installed plugin that supports `search@1.searchSongs`.
+    /// Used as the default search source for the pure plugin shell.
+    func firstSearchablePluginID() async -> String? {
+        let sources = await searchSources()
+        return sources.first(where: { $0.canSearch })?.id
     }
 
     /// Active plugins that can search or resolve playback for the search view.

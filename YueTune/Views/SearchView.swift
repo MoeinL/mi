@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// Pure plugin-shell Search page: zero built-in chips and zero built-in
+/// fallback search. Chips list installed searchable plugins plus any custom
+/// JSON endpoints the user explicitly added. With no source installed, a clean
+/// empty state offers a shortcut to add a plugin source.
 struct SearchView: View {
     @EnvironmentObject private var player: AudioPlayerService
     @EnvironmentObject private var library: LibraryStore
@@ -10,6 +14,7 @@ struct SearchView: View {
     @State private var errorMessage: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var pluginSources: [PluginSearchSource] = []
+    @State private var showSettings = false
 
     private let suggestions = ["周杰伦", "Taylor Swift", "久石让", "Coldplay", "坂本龙一", "邓紫棋"]
 
@@ -17,8 +22,10 @@ struct SearchView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 searchField
-                sourceBadge
-                sourceSelector
+                if hasAnySource {
+                    sourceBadge
+                    sourceSelector
+                }
                 ScrollView {
                     content
                         .padding(.top, 10)
@@ -36,7 +43,16 @@ struct SearchView: View {
             .onReceive(NotificationCenter.default.publisher(for: .pluginStoreDidChange)) { _ in
                 Task { await loadPluginSources() }
             }
+            .onChange(of: library.audiusEnabled) { enabled in
+                if enabled, library.sourceOption == .plugin, searchablePlugins.isEmpty {
+                    library.selectAudiusSource()
+                }
+            }
             .onDisappear { searchTask?.cancel() }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+                    .environmentObject(library)
+            }
         }
     }
 
@@ -72,11 +88,16 @@ struct SearchView: View {
 
     private var sourceBadge: some View {
         HStack(spacing: 8) {
-            Label(activeSourceLabel, systemImage: library.sourceOption.symbolName)
+            Label(activeSourceLabel, systemImage: activeSourceSymbol)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if let resolver = resolverPlugin {
                 Label("播放解析 · \(resolver.name)", systemImage: "wand.and.stars")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let jsSource = library.activeJSSource, jsSource.isEnabled {
+                Label("播放解析 · JS \(jsSource.name)", systemImage: "chevron.left.forwardslash.chevron.right")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -90,54 +111,42 @@ struct SearchView: View {
         pluginSources.first(where: { $0.canResolve && !$0.canSearch })
     }
 
+    private var searchablePlugins: [PluginSearchSource] {
+        pluginSources.filter { $0.canSearch }
+    }
+
+    /// Whether the user has at least one usable search source: an installed
+    /// searchable plugin, a user-added custom JSON endpoint, or a user-enabled
+    /// JS source script.
+    private var hasAnySource: Bool {
+        !searchablePlugins.isEmpty
+            || !library.customSources.filter { !$0.trimmedURL.isEmpty }.isEmpty
+            || (library.activeJSSource?.isEnabled ?? false)
+            || library.audiusEnabled
+    }
+
+    /// The active search plugin: the explicitly selected plugin, or the first
+    /// installed searchable plugin when the mode is `.plugin`.
+    private var activeSearchPlugin: PluginSearchSource? {
+        guard library.sourceOption == .plugin else { return nil }
+        if let id = library.activePluginID {
+            return pluginSources.first(where: { $0.id == id && $0.canSearch })
+        }
+        return searchablePlugins.first
+    }
+
     private var sourceSelector: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                sourceChip(
-                    title: "Audius",
-                    symbol: "waveform",
-                    active: library.activePluginID == nil && library.sourceOption == .automatic && !(library.activeJSSource?.isEnabled ?? false)
-                ) {
-                    library.clearPluginSource()
-                    library.deactivateJSSource()
-                    library.selectBuiltInSource(.automatic)
-                }
-                sourceChip(
-                    title: "iTunes",
-                    symbol: "music.note",
-                    active: library.activePluginID == nil && library.sourceOption == .itunes && !(library.activeJSSource?.isEnabled ?? false)
-                ) {
-                    library.clearPluginSource()
-                    library.deactivateJSSource()
-                    library.selectBuiltInSource(.itunes)
-                }
-                if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
-                    sourceChip(
-                        title: source.displayName,
-                        symbol: "curlybraces",
-                        active: library.activePluginID == nil && library.sourceOption == .custom && !(library.activeJSSource?.isEnabled ?? false)
-                    ) {
-                        library.clearPluginSource()
-                        library.deactivateJSSource()
-                        library.selectCustomSource(source)
-                    }
-                }
-                if let jsSource = library.activeJSSource, jsSource.isEnabled {
-                    sourceChip(title: jsSource.name, symbol: "curlybraces", active: library.activePluginID == nil) {
-                        library.clearPluginSource()
-                    }
-                }
-                ForEach(pluginSources) { plugin in
-                    let active = library.activePluginID == plugin.id
+                ForEach(searchablePlugins) { plugin in
+                    let active = library.sourceOption == .plugin && library.activePluginID == plugin.id
                     Button {
-                        if plugin.canSearch {
-                            library.selectPluginSource(plugin.id)
-                        }
+                        library.selectPluginSource(plugin.id)
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: plugin.canSearch ? "puzzlepiece.extension.fill" : "wand.and.stars")
+                            Image(systemName: "puzzlepiece.extension.fill")
                                 .font(.caption.weight(.semibold))
-                            Text(plugin.canSearch ? plugin.name : "\(plugin.name) · 解析")
+                            Text(plugin.name)
                                 .font(.subheadline.weight(.medium))
                                 .lineLimit(1)
                         }
@@ -147,7 +156,18 @@ struct SearchView: View {
                         .foregroundStyle(active ? Color.white : Color.primary)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!plugin.canSearch)
+                }
+                ForEach(library.customSources.filter { !$0.trimmedURL.isEmpty }) { source in
+                    let active = library.sourceOption == .custom && library.activeCustomSourceID == source.id
+                    sourceChip(title: source.displayName, symbol: "curlybraces", active: active) {
+                        library.selectCustomSource(source)
+                    }
+                }
+                if library.audiusEnabled {
+                    let active = library.sourceOption == .audius
+                    sourceChip(title: "Audius", symbol: "waveform", active: active) {
+                        library.selectAudiusSource()
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -177,54 +197,91 @@ struct SearchView: View {
         let sources = await PluginService.shared.searchSources()
         await MainActor.run {
             pluginSources = sources
-            if let id = library.activePluginID,
-               !sources.contains(where: { $0.id == id && $0.canSearch }) {
+            let searchable = sources.filter { $0.canSearch }
+            if let id = library.activePluginID, !searchable.contains(where: { $0.id == id }) {
                 library.clearPluginSource()
+            }
+            if library.sourceOption == .plugin,
+               library.activePluginID == nil,
+               let first = searchable.first {
+                library.selectPluginSource(first.id)
+            }
+            if library.sourceOption == .plugin,
+               library.activePluginID == nil,
+               library.audiusEnabled {
+                library.selectAudiusSource()
             }
         }
     }
 
+    private var activeSourceSymbol: String {
+        if activeSearchPlugin != nil { return "puzzlepiece.extension" }
+        if library.sourceOption == .custom, library.activeCustomSource != nil { return "curlybraces" }
+        if library.sourceOption == .audius, library.audiusEnabled { return "waveform" }
+        if let jsSource = library.activeJSSource, jsSource.isEnabled {
+            return "chevron.left.forwardslash.chevron.right"
+        }
+        return "music.note"
+    }
+
     private var activeSourceLabel: String {
-        if let pluginID = library.activePluginID,
-           let plugin = pluginSources.first(where: { $0.id == pluginID && $0.canSearch }) {
+        if let plugin = activeSearchPlugin {
             return "插件 · \(plugin.name)"
+        }
+        if library.sourceOption == .custom,
+           let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
+            return "自定义接口 · \(source.displayName)"
+        }
+        if library.sourceOption == .audius, library.audiusEnabled {
+            return "Audius 免费曲源 · 已过滤杂音"
         }
         if let jsSource = library.activeJSSource, jsSource.isEnabled {
             return "JS 音源 · \(jsSource.name)"
         }
-        switch library.sourceOption {
-        case .automatic:
-            return "默认完整曲源 · Audius"
-        case .itunes:
-            return "iTunes 试听片段"
-        case .custom:
-            if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
-                return "自定义音乐源 · \(source.displayName)"
-            }
-            return "自定义源未填写，使用默认曲源"
-        }
+        return "尚未添加音乐插件"
     }
 
     private var emptyHint: String {
+        if let plugin = activeSearchPlugin {
+            return "输入歌名或歌手，搜索插件「\(plugin.name)」"
+        }
+        if library.sourceOption == .custom,
+           let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
+            return "将使用「\(source.displayName)」搜索"
+        }
+        if library.sourceOption == .audius, library.audiusEnabled {
+            return "输入歌名或歌手，搜索 Audius 免费曲源（混合与过短片段会被自动过滤）"
+        }
         if let jsSource = library.activeJSSource, jsSource.isEnabled {
             return "播放解析：JS 音源「\(jsSource.name)」，搜索使用下方所选曲源"
         }
-        switch library.sourceOption {
-        case .automatic:
-            return "输入歌名或歌手，搜索完整曲源"
-        case .itunes:
-            return "输入歌名或歌手，在线搜索 iTunes 试听"
-        case .custom:
-            if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
-                return "将使用「\(source.displayName)」搜索"
-            }
-            return "输入歌名或歌手，立即在线搜索"
-        }
+        return "输入歌名或歌手，立即搜索"
     }
 
     @ViewBuilder
     private var content: some View {
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !hasAnySource {
+            VStack(spacing: 14) {
+                EmptyStateView(
+                    icon: "music.note",
+                    title: "尚未添加音乐插件",
+                    message: "添加插件源并安装插件后即可搜索与听歌"
+                )
+                Button {
+                    showSettings = true
+                } label: {
+                    Label("去添加插件源", systemImage: "puzzlepiece.extension.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 11)
+                        .background(Color.accentColor, in: Capsule())
+                        .foregroundStyle(Color.white)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            .padding(.top, 24)
+        } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             VStack(spacing: 14) {
                 EmptyStateView(
                     icon: "music.mic",
@@ -301,10 +358,18 @@ struct SearchView: View {
             isSearching = false
             return
         }
+        guard hasAnySource else {
+            results = []
+            isSearching = false
+            errorMessage = MusicSourceError.noPluginSource.errorDescription
+            return
+        }
         isSearching = true
-        let option = library.sourceOption
+        let option: MusicSourceOption = (library.sourceOption == .audius && !library.audiusEnabled)
+            ? .plugin
+            : library.sourceOption
         let customSource = library.activeCustomSource
-        let pluginID = library.activePluginID
+        let pluginID: String? = option == .plugin ? activeSearchPlugin?.id : nil
         searchTask = Task {
             if !immediate {
                 try? await Task.sleep(nanoseconds: 350_000_000)

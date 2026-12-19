@@ -1,43 +1,88 @@
 import Foundation
 
-/// User-selectable music source shown in Settings.
+/// User-selectable music source mode. Out of the box the app is a pure
+/// plugin shell: search goes through installed plugins or a user-added custom
+/// JSON endpoint. The optional built-in Audius source is off by default and
+/// only participates when the user explicitly enables it.
 enum MusicSourceOption: String, Codable, CaseIterable, Identifiable {
-    case automatic
-    case itunes
+    case plugin
     case custom
-
-    /// Built-in sources listed above the custom music source manager.
-    static let builtInOptions: [MusicSourceOption] = [.automatic, .itunes]
+    case audius
 
     var id: String { rawValue }
 
+    /// Legacy raw values saved by older versions are migrated to `.plugin` so
+    /// existing libraries never lose data and can never fall back to a removed
+    /// built-in source.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw.lowercased() {
+        case "custom":
+            self = .custom
+        case "audius":
+            self = .audius
+        default:
+            self = .plugin
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
     var title: String {
         switch self {
-        case .automatic: return "默认完整曲源 · Audius"
-        case .itunes: return "iTunes 试听"
-        case .custom: return "自定义源"
+        case .plugin: return "插件源"
+        case .custom: return "自定义 JSON 接口"
+        case .audius: return "Audius 免费曲源"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .automatic: return "Audius 完整曲库，不可用时自动回退 iTunes 试听"
-        case .itunes: return "30 秒试听片段，速度快、覆盖全"
-        case .custom: return "使用已选中的自定义音乐源"
+        case .plugin: return "使用已安装插件搜索与听歌"
+        case .custom: return "使用已选中的自定义 JSON 接口"
+        case .audius: return "内置免费完整曲库（自动过滤杂音混音与过短片段）"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .automatic: return "waveform"
-        case .itunes: return "music.note"
+        case .plugin: return "puzzlepiece.extension"
         case .custom: return "curlybraces"
+        case .audius: return "waveform"
         }
     }
 }
 
-/// Routes searches to the selected source while keeping the default full-length
-/// source resilient: Audius first, falling back to iTunes previews when it fails or is empty.
+/// Errors raised when no usable music source is available.
+enum MusicSourceError: LocalizedError {
+    case badURL
+    case server(Int)
+    case noPluginSource
+    case missingCustomSource
+    case audiusDisabled
+
+    var errorDescription: String? {
+        switch self {
+        case .badURL:
+            return "音乐源地址无效"
+        case .server(let code):
+            return "音乐源返回错误（\(code)）"
+        case .noPluginSource:
+            return "尚未添加可搜索的音乐插件，请先到「设置 → 插件源与插件」添加插件源并安装插件"
+        case .missingCustomSource:
+            return "尚未填写自定义 JSON 接口地址"
+        case .audiusDisabled:
+            return "内置 Audius 曲源已关闭，可在设置中开启"
+        }
+    }
+}
+
+/// Routes searches to installed plugins, a user-added custom JSON endpoint, or
+/// the optional Audius source when the user has turned it on. There is no
+/// preview-clip fallback source.
 enum MusicSourceService {
     static func search(
         term: String,
@@ -46,46 +91,40 @@ enum MusicSourceService {
         customSource: CustomMusicSource?,
         pluginID: String? = nil
     ) async throws -> [Track] {
-        if let pluginID, !pluginID.isEmpty {
-            return try await PluginService.shared.search(pluginID: pluginID, query: term, limit: limit).deduplicated()
+        if option == .audius {
+            return try await audiusSearch(term: term, limit: limit)
         }
-        let tracks: [Track]
+        var resolvedPluginID = pluginID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if resolvedPluginID?.isEmpty == true {
+            resolvedPluginID = nil
+        }
+        if option == .plugin, resolvedPluginID == nil {
+            resolvedPluginID = await PluginService.shared.firstSearchablePluginID()
+        }
+        if let resolvedPluginID, !resolvedPluginID.isEmpty {
+            return try await PluginService.shared.search(pluginID: resolvedPluginID, query: term, limit: limit).deduplicated()
+        }
         switch option {
-        case .itunes:
-            tracks = try await ITunesService.shared.search(term: term, limit: limit)
         case .custom:
             let url = customSource?.trimmedURL ?? ""
-            if url.isEmpty {
-                tracks = try await automaticSearch(term: term, limit: limit)
-            } else {
-                tracks = try await CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)
-            }
-        case .automatic:
-            tracks = try await automaticSearch(term: term, limit: limit)
+            guard !url.isEmpty else { throw MusicSourceError.missingCustomSource }
+            return try await CustomSourceService.shared.search(term: term, apiURL: url, limit: limit).deduplicated()
+        case .plugin:
+            throw MusicSourceError.noPluginSource
+        case .audius:
+            return try await audiusSearch(term: term, limit: limit)
         }
-        return tracks.deduplicated()
     }
 
-    /// Discover shelves always use the clean official iTunes catalog with deduplicated
-    /// songs, so the home page never shows duplicate re-uploads or random user avatars.
-    static func discover(term: String, limit: Int) async throws -> [Track] {
-        let tracks = try await ITunesService.shared.search(term: term, limit: limit)
-        return tracks.deduplicated()
+    /// Optional built-in Audius source: noisy / amateur uploads and clips
+    /// shorter than 60 seconds are filtered out inside `AudiusService`.
+    static func audiusSearch(term: String, limit: Int) async throws -> [Track] {
+        try await AudiusService.shared.search(term: term, limit: limit).deduplicated()
     }
 
-    /// Full-length Audius tracks first (all durations kept); falls back to iTunes
-    /// previews on error or empty results. Duplicate songs are collapsed by title + artist.
-    static func automaticSearch(term: String, limit: Int) async throws -> [Track] {
-        do {
-            let found = try await AudiusService.shared.search(term: term, limit: limit)
-            let tracks = found.deduplicated()
-            if !tracks.isEmpty {
-                return tracks
-            }
-        } catch {
-            // Audius unavailable for this query: fall through to iTunes previews.
-        }
-        let previews = try await ITunesService.shared.search(term: term, limit: limit)
-        return previews.deduplicated()
+    /// Optional Audius shelf for Discover, only called when the user enabled
+    /// the built-in Audius source in Settings.
+    static func audiusDiscover(term: String, limit: Int) async throws -> [Track] {
+        try await audiusSearch(term: term, limit: limit)
     }
 }

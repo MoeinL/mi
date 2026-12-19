@@ -94,18 +94,24 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(MusicSourceOption.builtInOptions) { option in
-                        sourceRow(option)
-                    }
+                    PluginStoreView()
                 } header: {
-                    Text("音乐源")
+                    Text("插件源与插件")
                 } footer: {
-                    Text("默认完整曲源优先使用 Audius 完整曲库，不可用时自动回退 iTunes 试听。")
+                    Text("订阅 index.json 插件源，安装、校验 SHA256 并启用 .codaplugin 插件包；安装后可在搜索页选择插件搜索、在发现页查看推荐与榜单、播放时由插件解析音源，并在插件详情里扫码 / 短信 / 网页登录账号。插件文件、账号凭据与运行日志只保存在本机。")
+                }
+
+                Section {
+                    JSSourcesView()
+                } header: {
+                    Text("JS 音源脚本")
+                } footer: {
+                    Text("兼容标准 LX 风格的 .js 音源脚本。启用后播放歌曲时会优先尝试用当前 JS 音源解析播放地址，失败时自动回退原有直链。")
                 }
 
                 Section {
                     if library.customSources.isEmpty {
-                        Text("还没有自定义音乐源，点下方添加。")
+                        Text("还没有自定义 JSON 接口，点下方添加。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
@@ -132,25 +138,27 @@ struct SettingsView: View {
                         Label("添加音乐源", systemImage: "plus.circle.fill")
                     }
                 } header: {
-                    Text("自定义音乐源")
+                    Text("自定义 JSON 接口")
                 } footer: {
-                    Text("点选即切换为当前音乐源；接口地址只保存在本机，不会上传到其他位置。")
+                    Text("可选的高级音源：点选即切换为当前搜索源；接口地址只保存在本机，不会上传到其他位置。")
                 }
 
                 Section {
-                    JSSourcesView()
+                    Toggle(isOn: Binding(
+                        get: { library.audiusEnabled },
+                        set: { library.setAudiusEnabled($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("内置 Audius 免费曲源")
+                            Text("默认关闭；开启后搜索页会显示 Audius 来源，并自动过滤混音、翻唱、过短片段等杂音内容")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 } header: {
-                    Text("JS 音源脚本")
+                    Text("内置曲源（可选）")
                 } footer: {
-                    Text("兼容标准 LX 风格的 .js 音源脚本。启用后播放歌曲时会优先尝试用当前 JS 音源解析播放地址，失败时自动回退原有直链。")
-                }
-
-                Section {
-                    PluginStoreView()
-                } header: {
-                    Text("插件源与插件")
-                } footer: {
-                    Text("订阅 index.json 插件源，安装、校验 SHA256 并启用 .codaplugin 插件包；安装后可直接在搜索页选择插件搜索、在插件详情里扫码 / 短信 / 网页登录账号，并在发现页查看推荐与榜单。插件文件、账号凭据与运行日志只保存在本机。")
+                    Text("不开启时应用保持纯净插件壳：只有安装插件或添加自定义接口后才有音乐可以听。")
                 }
 
                 Section("歌词") {
@@ -186,7 +194,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.4.0 (8)").foregroundStyle(.secondary)
+                        Text("1.5.0 (9)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")
@@ -296,39 +304,6 @@ struct SettingsView: View {
 
     private func edit(_ source: CustomMusicSource) {
         presentation.sheet = .sourceEditor(source)
-    }
-
-    private func sourceRow(_ option: MusicSourceOption) -> some View {
-        let selected = library.sourceOption == option
-        return Button {
-            library.selectBuiltInSource(option)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: option.symbolName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(selected ? Color.white : Color.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        selected ? Color.accentColor : Color(uiColor: .secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(option.title)
-                        .foregroundStyle(.primary)
-                    Text(option.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func customSourceRow(_ source: CustomMusicSource) -> some View {
