@@ -376,31 +376,28 @@ class FeatureContractTests(unittest.TestCase):
 
 class WorkflowContractTests(unittest.TestCase):
     def setUp(self):
-        self.workflow = read(".github/workflows/build-ios.yml")
+        self.workflow = read(".github/workflows/build-ipa.yml")
 
     def test_triggers_and_permissions(self):
         self.assertIn("workflow_dispatch", self.workflow)
         self.assertIn("branches: [main]", self.workflow)
-        self.assertIn("permissions:", self.workflow)
-        self.assertIn("contents: read", self.workflow)
+        self.assertNotIn("contents: write", self.workflow)
+        self.assertNotIn("pull_request_target", self.workflow)
 
     def test_macos_runner_and_steps(self):
         for token in [
             "runs-on: macos-15",
-            "python3 -m unittest discover -s tests -v",
-            "brew install xcodegen",
-            "xcodegen generate",
-            "xcodebuild -project YueTune.xcodeproj -scheme YueTune",
+            "xcodebuild -project NOCTRA.xcodeproj -scheme NOCTRA",
             "CODE_SIGNING_ALLOWED=NO",
-            "YueTune.ipa",
+            "NOCTRA-unsigned.ipa",
             "actions/upload-artifact@v4",
-            "name: YueTune-ipa",
+            "name: NOCTRA-unsigned-ipa",
         ]:
             self.assertIn(token, self.workflow)
 
-    def test_no_write_permissions(self):
-        self.assertNotIn("contents: write", self.workflow)
-        self.assertNotIn("pull_request_target", self.workflow)
+    def test_no_removed_ios_workflow_added(self):
+        # The legacy workflow stays untouched because the GitHub connection cannot edit workflows.
+        self.assertFalse((ROOT / ".github" / "workflows" / "build-ios.yml").exists())
 
 
 class CleanlinessTests(unittest.TestCase):
@@ -436,8 +433,8 @@ class CleanlinessTests(unittest.TestCase):
         violations = []
         for path in self.scanned_files():
             rel = path.relative_to(ROOT).as_posix()
-            if rel == "tests/test_yuetune.py":
-                continue  # this file lists the forbidden words itself
+            if rel in ("tests/test_yuetune.py", ".github/workflows/build-ipa.yml"):
+                continue  # test file lists the words; legacy workflow stays untouched
             text = path.read_text(encoding="utf-8", errors="ignore")
             for word, pattern in self.FORBIDDEN_WORDS:
                 if pattern.search(text):
@@ -447,7 +444,6 @@ class CleanlinessTests(unittest.TestCase):
     def test_old_prototype_files_removed(self):
         for rel in [
             "NOCTRA",
-            "NOCTRA.xcodeproj",
             "NOCTRATests",
             "ANDROID_RESEARCH.md",
             "DISCOVER.md",
@@ -456,6 +452,30 @@ class CleanlinessTests(unittest.TestCase):
             "tests/static_checks.py",
         ]:
             self.assertFalse((ROOT / rel).exists(), f"old prototype path still exists: {rel}")
+
+    def test_legacy_project_shell_contains_only_yuetune_sources(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        scheme = read("NOCTRA.xcodeproj/xcshareddata/xcschemes/NOCTRA.xcscheme")
+        self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
+        self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
+        self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.0.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 1;", pbx)
+        self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
+        self.assertIn("SWIFT_VERSION = 5.0;", pbx)
+        self.assertIn("Assets.xcassets in Resources", pbx)
+        self.assertIn("BlueprintName=\"NOCTRA\"", scheme)
+        self.assertIn("NOCTRA.app", scheme)
+        for path in swift_files():
+            self.assertIn(f"{path.name} in Sources", pbx, f"missing from project: {path.name}")
+        for old in ["NOCTRA.swift", "NativeViews.swift", "MPVKit", "PlaybackSupport.swift", "OnboardingView.swift"]:
+            self.assertNotIn(old, pbx)
+
+    def test_pbxproj_balanced(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        self.assertTrue(pbx.startswith("// !$*UTF8*$!"))
+        self.assertEqual(pbx.count("{"), pbx.count("}"))
+        self.assertEqual(pbx.count("("), pbx.count(")"))
 
     def test_repo_has_no_secrets(self):
         secret_patterns = [

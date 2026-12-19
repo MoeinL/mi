@@ -35,7 +35,7 @@ xcodegen generate
 open YueTune.xcodeproj
 ```
 
-GitHub Actions 的 `Build YueTune unsigned IPA` 工作流会自动运行静态契约测试、生成工程、编译 Release 设备包并打包未签名 `YueTune.ipa` 作为构建产物。
+GitHub Actions 工作流会自动运行静态契约测试、编译 Release 设备包并打包未签名 `YueTune.ipa` 作为构建产物。
 
 ## 测试
 
