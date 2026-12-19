@@ -264,7 +264,7 @@ final class LibraryStore: ObservableObject {
     func importJSSource(code: String, sourceURL: String? = nil) -> JSSourceScript? {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        var script = JSSourceScript(code: trimmed, sourceURL: sourceURL, isEnabled: true)
+        var script = JSSourceScript(sourceURL: sourceURL, code: trimmed, isEnabled: true)
         if let index = jsSources.firstIndex(where: {
             $0.name == script.name && $0.version == script.version &&
                 $0.author == script.author && $0.sourceURL == script.sourceURL
