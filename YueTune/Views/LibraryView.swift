@@ -71,6 +71,11 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .safeAreaInset(edge: .bottom) {
+                if player.currentTrack != nil {
+                    Color.clear.frame(height: MiniPlayerLayout.listBottomInset)
+                }
+            }
             .navigationTitle("音乐库")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -166,7 +171,7 @@ struct FavoritesView: View {
                         })
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                    .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
                 }
             }
         }
@@ -194,7 +199,7 @@ struct RecentsView: View {
                         TrackListView(tracks: library.recents, showAlbum: true)
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                    .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
                 }
             }
         }
@@ -224,7 +229,7 @@ struct LocalTracksView: View {
                         })
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                    .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
                 }
             }
         }
@@ -278,7 +283,7 @@ struct PlaylistDetailView: View {
                             }
                         }
                         .padding(.top, 8)
-                        .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                        .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
                     }
                 }
             } else {
@@ -442,17 +447,18 @@ struct AddSongsSheet: View {
             return
         }
         isSearching = true
+        let option = library.sourceOption
         let custom = library.customAPIURL
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
             do {
-                let found: [Track]
-                if custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    found = try await ITunesService.shared.search(term: term, limit: 20)
-                } else {
-                    found = try await CustomSourceService.shared.search(term: term, apiURL: custom, limit: 20)
-                }
+                let found = try await MusicSourceService.search(
+                    term: term,
+                    limit: 20,
+                    option: option,
+                    customAPIURL: custom
+                )
                 if Task.isCancelled { return }
                 await MainActor.run {
                     if self.searchText.trimmingCharacters(in: .whitespacesAndNewlines) == term {

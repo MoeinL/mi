@@ -85,8 +85,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.0.0"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "1"', text)
+        self.assertIn('MARKETING_VERSION: "1.1.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "2"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -144,11 +144,13 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Models/Track.swift",
         "Services/AudioPlayerService.swift",
         "Services/ArtworkLoader.swift",
+        "Services/AudiusService.swift",
         "Services/CustomSourceService.swift",
         "Services/ITunesService.swift",
         "Services/LRCParser.swift",
         "Services/LibraryStore.swift",
         "Services/LyricsService.swift",
+        "Services/MusicSourceService.swift",
         "Utils/Formatters.swift",
         "Views/Components.swift",
         "Views/DiscoverView.swift",
@@ -362,8 +364,101 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.0.0 (1)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.allCases", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.0 (2)"]:
             self.assertIn(token, source)
+
+    def test_source_picker_persistence(self):
+        lib = read("YueTune/Services/LibraryStore.swift")
+        self.assertIn("@Published var sourceOption: MusicSourceOption = .automatic", lib)
+        self.assertIn("snapshot.sourceOption ?? .automatic", lib)
+        self.assertIn("sourceOption: sourceOption", lib)
+        picker = read("YueTune/Services/MusicSourceService.swift")
+        for token in ["enum MusicSourceOption", "case automatic", "case itunes", "case custom", "默认完整曲源", "iTunes 试听", "自定义源"]:
+            self.assertIn(token, picker)
+
+    def test_source_routing_uses_selected_option(self):
+        router = read("YueTune/Services/MusicSourceService.swift")
+        for token in [
+            "static func search(",
+            "option: MusicSourceOption",
+            "ITunesService.shared.search",
+            "CustomSourceService.shared.search",
+            "AudiusService.shared.search",
+            "automaticSearch",
+        ]:
+            self.assertIn(token, router)
+        for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
+            view = read(rel)
+            self.assertIn("MusicSourceService.search(", view, f"{rel} should route through MusicSourceService")
+            self.assertIn("library.sourceOption", view, f"{rel} should pass the selected source")
+        # direct iTunes calls should only live inside the router/services
+        for rel in ["YueTune/Views/DiscoverView.swift", "YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
+            self.assertNotIn("ITunesService.shared.search", read(rel), f"{rel} still bypasses the source picker")
+
+    def test_audius_public_client(self):
+        source = read("YueTune/Services/AudiusService.swift")
+        for token in [
+            "https://api.audius.co",
+            "/v1/tracks/search",
+            "/stream?app_name=",
+            "app_name",
+            "YueTune",
+            "query",
+            "limit",
+            "healthyHost",
+            "is_streamable",
+            "is_stream_gated",
+            "is_available",
+            "audius-",
+        ]:
+            self.assertIn(token, source)
+        readme = read("README.md")
+        self.assertIn("Audius", readme)
+        self.assertIn("api.audius.co", readme)
+
+    def test_mini_player_rounded_clipping(self):
+        mini = read("YueTune/Views/MiniPlayerBar.swift")
+        for token in [
+            ".regularMaterial",
+            "RoundedRectangle(cornerRadius: 18, style: .continuous)",
+            "backingColor",
+            "colorScheme",
+            "clipShape",
+            ".shadow(",
+        ]:
+            self.assertIn(token, mini)
+        # the outer clip must come after the progress bar body so the bar is clipped inside the corners
+        self.assertGreater(mini.index(".clipShape(cardShape)"), mini.index("GeometryReader"))
+        self.assertGreater(mini.index(".clipShape(cardShape)"), mini.index(".frame(height: 2)"))
+
+    def test_concise_settings_hint(self):
+        settings = read("YueTune/Views/SettingsView.swift")
+        self.assertIn("留空使用默认曲源，支持自定义 JSON 接口。", settings)
+        self.assertIn("info.circle", settings)
+        self.assertIn("popover", settings)
+        # the old verbose schema explanation must be gone from the form
+        self.assertNotIn("同名字段的数组结构", settings)
+        self.assertNotIn("支持 { results:", settings)
+        self.assertNotIn("可选：填入任意返回 JSON 的音乐 API 地址", settings)
+
+    def test_bottom_scroll_insets(self):
+        mini = read("YueTune/Views/MiniPlayerBar.swift")
+        self.assertIn("listBottomPadding: CGFloat = 176", mini)
+        self.assertIn("listBottomInset: CGFloat = 76", mini)
+        for rel in [
+            "YueTune/Views/DiscoverView.swift",
+            "YueTune/Views/SearchView.swift",
+            "YueTune/Views/LibraryView.swift",
+        ]:
+            self.assertIn("MiniPlayerLayout.listBottomPadding", read(rel), f"{rel} missing bottom padding")
+        library_view = read("YueTune/Views/LibraryView.swift")
+        self.assertIn(".safeAreaInset(edge: .bottom)", library_view)
+        self.assertIn("MiniPlayerLayout.listBottomInset", library_view)
+
+    def test_discover_card_text_truncation(self):
+        components = read("YueTune/Views/Components.swift")
+        self.assertIn(".truncationMode(.tail)", components)
+        self.assertIn(".clipped()", components)
 
     def test_three_tabs_and_mini_player(self):
         root = read("YueTune/Views/RootView.swift")
@@ -459,8 +554,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.0.0;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 1;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.1.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 2;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -496,7 +591,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.0.0", readme)
+        self.assertIn("1.1.0", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 

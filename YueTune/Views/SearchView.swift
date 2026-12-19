@@ -16,13 +16,11 @@ struct SearchView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 searchField
-                if library.hasCustomSource {
-                    sourceBadge
-                }
+                sourceBadge
                 ScrollView {
                     content
                         .padding(.top, 10)
-                        .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                        .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -68,13 +66,35 @@ struct SearchView: View {
 
     private var sourceBadge: some View {
         HStack {
-            Label("使用自定义音乐源", systemImage: "antenna.radiowaves.left.and.right")
+            Label(activeSourceLabel, systemImage: library.sourceOption.symbolName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
+    }
+
+    private var activeSourceLabel: String {
+        switch library.sourceOption {
+        case .automatic:
+            return "默认完整曲源 · Audius"
+        case .itunes:
+            return "iTunes 试听片段"
+        case .custom:
+            return library.hasCustomSource ? "使用自定义音乐源" : "自定义源未填写，使用默认曲源"
+        }
+    }
+
+    private var emptyHint: String {
+        switch library.sourceOption {
+        case .automatic:
+            return "输入歌名或歌手，搜索完整曲源"
+        case .itunes:
+            return "输入歌名或歌手，在线搜索 iTunes 试听"
+        case .custom:
+            return library.hasCustomSource ? "将使用自定义音乐源搜索" : "输入歌名或歌手，立即在线搜索"
+        }
     }
 
     @ViewBuilder
@@ -84,7 +104,7 @@ struct SearchView: View {
                 EmptyStateView(
                     icon: "music.mic",
                     title: "找一首想听的歌",
-                    message: library.hasCustomSource ? "将使用自定义音乐源搜索" : "输入歌名或歌手，立即在线搜索"
+                    message: emptyHint
                 )
                 quickSuggestions
             }
@@ -157,6 +177,7 @@ struct SearchView: View {
             return
         }
         isSearching = true
+        let option = library.sourceOption
         let custom = library.customAPIURL
         searchTask = Task {
             if !immediate {
@@ -164,12 +185,12 @@ struct SearchView: View {
             }
             if Task.isCancelled { return }
             do {
-                let found: [Track]
-                if custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    found = try await ITunesService.shared.search(term: term, limit: 25)
-                } else {
-                    found = try await CustomSourceService.shared.search(term: term, apiURL: custom, limit: 25)
-                }
+                let found = try await MusicSourceService.search(
+                    term: term,
+                    limit: 25,
+                    option: option,
+                    customAPIURL: custom
+                )
                 if Task.isCancelled { return }
                 await MainActor.run {
                     if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term {
@@ -183,7 +204,7 @@ struct SearchView: View {
                 await MainActor.run {
                     if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term {
                         self.results = []
-                        self.errorMessage = "搜索失败，请检查网络或自定义源地址"
+                        self.errorMessage = "搜索失败，请检查网络或音源设置"
                         self.isSearching = false
                     }
                 }

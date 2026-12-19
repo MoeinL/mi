@@ -84,7 +84,7 @@ struct SongCard: View {
         Button {
             player.play(track, in: queue.isEmpty ? [track] : queue)
         } label: {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottomTrailing) {
                     ArtworkImage(urlString: track.artworkURL, size: width, cornerRadius: 14)
                     ZStack {
@@ -102,12 +102,17 @@ struct SongCard: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: width, alignment: .leading)
                 Text(track.artist)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: width, alignment: .leading)
             }
             .frame(width: width, alignment: .leading)
+            .clipped()
         }
         .buttonStyle(.plain)
     }

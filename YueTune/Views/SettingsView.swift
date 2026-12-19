@@ -6,26 +6,51 @@ struct SettingsView: View {
 
     @State private var showClearConfirm = false
     @State private var clearedNotice = false
+    @State private var showSourceHelp = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://example.com/api/search?q={query}", text: $library.customAPIURL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    if library.hasCustomSource {
-                        Button("恢复默认音乐源（iTunes）") {
-                            library.customAPIURL = ""
+                    ForEach(MusicSourceOption.allCases) { option in
+                        sourceRow(option)
+                    }
+                } header: {
+                    Text("音乐源")
+                } footer: {
+                    Text("默认完整曲源优先使用 Audius 完整曲库，不可用时自动回退 iTunes 试听。")
+                }
+
+                Section {
+                    HStack(spacing: 8) {
+                        TextField("https://example.com/api/search?q={query}", text: $library.customAPIURL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        Button {
+                            showSourceHelp = true
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("自定义接口字段说明")
+                        .popover(isPresented: $showSourceHelp, arrowEdge: .top) {
+                            sourceHelp
                         }
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("可选：填入任意返回 JSON 的音乐 API 地址，留空则使用内置公开搜索源（iTunes Search）。")
-                        Text("地址可包含 {query} 占位符；未包含时会自动追加 term 与 limit 参数。支持 { results: [{ title, artist, album, artwork_url, stream_url, duration }] } 或同名字段的数组结构。")
+                    Text("留空使用默认曲源，支持自定义 JSON 接口。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if library.hasCustomSource {
+                        Button("清除自定义音乐源") {
+                            library.customAPIURL = ""
+                            if library.sourceOption == .custom {
+                                library.sourceOption = .automatic
+                            }
+                        }
+                        .font(.footnote)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 } header: {
                     Text("自定义音乐源")
                 } footer: {
@@ -65,7 +90,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.0.0 (1)").foregroundStyle(.secondary)
+                        Text("1.1.0 (2)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")
@@ -100,5 +125,52 @@ struct SettingsView: View {
                 Text("会清空最近播放列表与网络/封面缓存，不影响喜欢的音乐、歌单和本地导入文件。")
             }
         }
+    }
+
+    private func sourceRow(_ option: MusicSourceOption) -> some View {
+        let selected = library.sourceOption == option
+        return Button {
+            library.sourceOption = option
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: option.symbolName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(selected ? Color.white : Color.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        selected ? Color.accentColor : Color(uiColor: .secondarySystemBackground),
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title)
+                        .foregroundStyle(.primary)
+                    Text(option.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sourceHelp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("自定义接口字段")
+                .font(.headline)
+            Text("地址可包含 {query} 占位符；未包含时会自动追加 term 与 limit 参数。")
+            Text("支持 results / data / tracks 数组或顶层数组。")
+            Text("常用字段：title、artist、album、artwork_url、stream_url、duration。")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(16)
+        .frame(maxWidth: 300, alignment: .leading)
     }
 }

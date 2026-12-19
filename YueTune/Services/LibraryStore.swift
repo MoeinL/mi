@@ -7,6 +7,7 @@ final class LibraryStore: ObservableObject {
     @Published var recents: [Track] = [] { didSet { save() } }
     @Published var localTracks: [Track] = [] { didSet { save() } }
     @Published var customAPIURL: String = "" { didSet { save() } }
+    @Published var sourceOption: MusicSourceOption = .automatic { didSet { save() } }
     @Published var lyricsEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(lyricsEnabled, forKey: LibraryStore.lyricsDefaultsKey)
@@ -27,6 +28,7 @@ final class LibraryStore: ObservableObject {
         var recents: [Track]
         var localTracks: [Track]
         var customAPIURL: String
+        var sourceOption: MusicSourceOption?
         var lyricsEnabled: Bool
     }
 
@@ -50,6 +52,7 @@ final class LibraryStore: ObservableObject {
         recents = snapshot.recents
         localTracks = snapshot.localTracks
         customAPIURL = snapshot.customAPIURL
+        sourceOption = snapshot.sourceOption ?? .automatic
         lyricsEnabled = snapshot.lyricsEnabled
         UserDefaults.standard.set(snapshot.lyricsEnabled, forKey: LibraryStore.lyricsDefaultsKey)
     }
@@ -62,6 +65,7 @@ final class LibraryStore: ObservableObject {
             recents: recents,
             localTracks: localTracks,
             customAPIURL: customAPIURL,
+            sourceOption: sourceOption,
             lyricsEnabled: lyricsEnabled
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }

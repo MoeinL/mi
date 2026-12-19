@@ -1,9 +1,26 @@
 import SwiftUI
 
+/// Shared layout metrics for screens that scroll underneath the mini player.
+enum MiniPlayerLayout {
+    /// Bottom content padding for scroll views that reach the screen's bottom edge.
+    static let listBottomPadding: CGFloat = 176
+    /// Extra bottom inset for lists that already respect the tab bar safe area.
+    static let listBottomInset: CGFloat = 76
+}
+
 /// Floating mini player docked just above the tab bar.
 struct MiniPlayerBar: View {
     @EnvironmentObject private var player: AudioPlayerService
+    @Environment(\.colorScheme) private var colorScheme
     let onTap: () -> Void
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+    }
+
+    private var backingColor: Color {
+        Color(uiColor: .systemBackground).opacity(colorScheme == .dark ? 0.35 : 0.65)
+    }
 
     var body: some View {
         if let track = player.currentTrack {
@@ -66,12 +83,25 @@ struct MiniPlayerBar: View {
                 .frame(height: 2)
                 .clipShape(Capsule())
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(maxWidth: .infinity)
+            .contentShape(cardShape)
+            .clipShape(cardShape)
+            .background {
+                ZStack {
+                    cardShape.fill(backingColor)
+                    cardShape.fill(.regularMaterial)
+                }
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                cardShape
                     .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
             )
-            .shadow(color: Color.black.opacity(0.10), radius: 14, x: 0, y: 6)
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12),
+                radius: 16,
+                x: 0,
+                y: 6
+            )
         }
     }
 

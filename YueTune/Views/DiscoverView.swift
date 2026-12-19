@@ -40,7 +40,7 @@ struct DiscoverView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
                     header
                     if !library.recents.isEmpty, selectedChip == nil {
                         recentStrip
@@ -61,7 +61,7 @@ struct DiscoverView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, player.currentTrack == nil ? 20 : 96)
+                .padding(.bottom, player.currentTrack == nil ? 24 : MiniPlayerLayout.listBottomPadding)
             }
             .background(Color(uiColor: .systemBackground))
             .toolbar(.hidden, for: .navigationBar)
@@ -95,10 +95,10 @@ struct DiscoverView: View {
     }
 
     private var recentStrip: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "最近播放", subtitle: "继续上次的旋律")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(Array(library.recents.prefix(8))) { track in
                         SongCard(track: track, queue: library.recents, width: 128)
                     }
@@ -157,21 +157,21 @@ struct DiscoverView: View {
 
     private var chipRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(chips.indices, id: \.self) { index in
                     let chip = chips[index]
                     let active = selectedChip == chip.name
                     Button {
                         select(chip)
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: chip.symbol)
                                 .font(.caption.weight(.semibold))
                             Text(chip.name)
                                 .font(.subheadline.weight(.medium))
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
                         .background(active ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: Capsule())
                         .foregroundStyle(active ? Color.white : Color.primary)
                     }
@@ -179,6 +179,7 @@ struct DiscoverView: View {
                 }
             }
             .padding(.horizontal, 20)
+            .padding(.vertical, 2)
         }
     }
 
@@ -225,10 +226,10 @@ struct DiscoverView: View {
     }
 
     private func shelfView(_ shelf: MusicShelf) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: shelf.title, subtitle: shelf.subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(shelf.tracks) { track in
                         SongCard(track: track, queue: shelf.tracks)
                     }
@@ -246,11 +247,18 @@ struct DiscoverView: View {
         isLoading = true
         loadFailed = false
         let definitions = shelfDefinitions
+        let option = library.sourceOption
+        let customAPIURL = library.customAPIURL
         let loaded: [MusicShelf] = await withTaskGroup(of: (Int, MusicShelf?).self) { group in
             for (index, definition) in definitions.enumerated() {
                 group.addTask {
                     do {
-                        let tracks = try await ITunesService.shared.search(term: definition.term, limit: 12)
+                        let tracks = try await MusicSourceService.search(
+                            term: definition.term,
+                            limit: 12,
+                            option: option,
+                            customAPIURL: customAPIURL
+                        )
                         guard !tracks.isEmpty else { return (index, nil) }
                         return (index, MusicShelf(title: definition.title, subtitle: definition.subtitle, tracks: tracks))
                     } catch {
@@ -282,9 +290,16 @@ struct DiscoverView: View {
         chipTracks = []
         chipLoading = true
         chipTask?.cancel()
+        let option = library.sourceOption
+        let customAPIURL = library.customAPIURL
         chipTask = Task {
             do {
-                let tracks = try await ITunesService.shared.search(term: chip.term, limit: 15)
+                let tracks = try await MusicSourceService.search(
+                    term: chip.term,
+                    limit: 15,
+                    option: option,
+                    customAPIURL: customAPIURL
+                )
                 if Task.isCancelled { return }
                 await MainActor.run {
                     if self.selectedChip == chip.name {
