@@ -68,6 +68,7 @@ final class AudiusService {
 
     private var cache: [String: [Track]] = [:]
     private var resolvedHost: String?
+    private var playability: [String: Bool] = [:]
     private let lock = NSLock()
     private let session: URLSession
 
@@ -88,15 +89,16 @@ final class AudiusService {
         }
 
         let host = await healthyHost()
-        let tracks: [Track]
+        let candidates: [Track]
         do {
-            tracks = try await fetchTracks(term: trimmed, limit: limit, host: host)
+            candidates = try await fetchTracks(term: trimmed, limit: limit, host: host)
         } catch {
             // A discovered host can be unhealthy; retry once on the canonical API host.
             guard host != AudiusService.fallbackHost else { throw error }
             resetHost()
-            tracks = try await fetchTracks(term: trimmed, limit: limit, host: AudiusService.fallbackHost)
+            candidates = try await fetchTracks(term: trimmed, limit: limit, host: AudiusService.fallbackHost)
         }
+        let tracks = await filterPlayable(candidates)
         storeTracks(tracks, for: key)
         return tracks
     }
@@ -141,6 +143,49 @@ final class AudiusService {
         }
         let decoded = try JSONDecoder().decode(AudiusSearchResponse.self, from: data)
         return Array(decoded.data.compactMap { AudiusService.track(from: $0, host: host) }.prefix(limit))
+    }
+
+    /// Drops tracks whose stream is rejected by the content node (for example a
+    /// blacklisted upload returning 403) so search results stay playable. Other
+    /// transient failures keep the track. Availability is cached per track id.
+    private func filterPlayable(_ tracks: [Track]) async -> [Track] {
+        guard !tracks.isEmpty else { return [] }
+        let checked: [(Int, Track?)] = await withTaskGroup(of: (Int, Track?).self) { group in
+            for (index, track) in tracks.enumerated() {
+                group.addTask { [weak self] in
+                    guard let self else { return (index, nil) }
+                    let ok = await self.isPlayable(track)
+                    return (index, ok ? track : nil)
+                }
+            }
+            var collected: [(Int, Track?)] = []
+            for await result in group {
+                collected.append(result)
+            }
+            return collected
+        }
+        return checked.sorted { $0.0 < $1.0 }.compactMap { $0.1 }
+    }
+
+    private func isPlayable(_ track: Track) async -> Bool {
+        if let cached = cachedPlayability(for: track.id) {
+            return cached
+        }
+        guard let urlString = track.streamURL, let url = URL(string: urlString) else {
+            return false
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 6
+        var playable = true
+        if let result = try? await session.data(for: request),
+           let http = result.1 as? HTTPURLResponse {
+            if [403, 404, 410].contains(http.statusCode) {
+                playable = false
+            }
+        }
+        storePlayability(playable, for: track.id)
+        return playable
     }
 
     static func track(from item: AudiusTrack, host: String = AudiusService.fallbackHost) -> Track? {
@@ -195,6 +240,18 @@ final class AudiusService {
     private func storeTracks(_ tracks: [Track], for key: String) {
         lock.lock()
         cache[key] = tracks
+        lock.unlock()
+    }
+
+    private func cachedPlayability(for trackID: String) -> Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return playability[trackID]
+    }
+
+    private func storePlayability(_ value: Bool, for trackID: String) {
+        lock.lock()
+        playability[trackID] = value
         lock.unlock()
     }
 }
