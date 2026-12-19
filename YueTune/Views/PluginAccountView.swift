@@ -197,14 +197,13 @@ final class PluginAccountModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if Task.isCancelled { return }
-                var finished = false
-                await MainActor.run {
+                let finished: Bool = await MainActor.run {
                     if self.resendSeconds <= 1 {
                         self.resendSeconds = 0
-                        finished = true
-                    } else {
-                        self.resendSeconds -= 1
+                        return true
                     }
+                    self.resendSeconds -= 1
+                    return false
                 }
                 if finished { return }
             }
@@ -512,7 +511,7 @@ struct PluginAccountSection: View {
     }
 
     private var resendTitle: String {
-        if resendSeconds > 0 { return "\(resendSeconds)s" }
-        return smsCodeSent ? "重新获取" : "获取验证码"
+        if model.resendSeconds > 0 { return "\(model.resendSeconds)s" }
+        return model.smsCodeSent ? "重新获取" : "获取验证码"
     }
 }

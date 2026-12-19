@@ -394,8 +394,8 @@ final class PluginCookieJar {
         for line in setCookieLines {
             let first = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
             guard let eq = first.firstIndex(of: "=") else { continue }
-            let name = first[..<eq].trimmingCharacters(in: .whitespaces)
-            let value = first[first.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            let name = String(first[..<eq]).trimmingCharacters(in: .whitespaces)
+            let value = String(first[first.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty, !value.isEmpty else { continue }
             if values[name] != value {
                 values[name] = value

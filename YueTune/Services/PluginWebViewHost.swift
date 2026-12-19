@@ -49,7 +49,7 @@ final class PluginWebViewHost {
                     self.lock.lock()
                     self.pages.removeValue(forKey: pageID)
                     self.lock.unlock()
-                    page.close {}
+                    page.close { _ in }
                     completion(.failure(error))
                 }
             }
@@ -241,8 +241,7 @@ final class PluginWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegat
             self.webView.callAsyncJavaScript(script, arguments: args, in: nil, in: .page) { result in
                 switch result {
                 case .success(let value):
-                    let encoded = value == nil ? "null" : PluginJSON.encode(value as Any)
-                    completion(.success(encoded))
+                    completion(.success(PluginJSON.encode(value)))
                 case .failure(let error):
                     completion(.failure(PluginWebPage.mapWebError(error)))
                 }
