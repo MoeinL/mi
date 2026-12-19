@@ -10,6 +10,10 @@ struct Track: Identifiable, Codable, Hashable {
     var streamURL: String?
     var duration: Double?
     var isLocal: Bool
+    /// Optional LX-style platform key (`wy` / `tx` / `kg` / `kw` / `mg`) when known.
+    var sourcePlatform: String?
+    /// Optional platform-specific track id (songmid / hash / id) when known.
+    var sourceID: String?
 
     init(
         id: String,
@@ -19,7 +23,9 @@ struct Track: Identifiable, Codable, Hashable {
         artworkURL: String? = nil,
         streamURL: String? = nil,
         duration: Double? = nil,
-        isLocal: Bool = false
+        isLocal: Bool = false,
+        sourcePlatform: String? = nil,
+        sourceID: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -29,6 +35,8 @@ struct Track: Identifiable, Codable, Hashable {
         self.streamURL = streamURL
         self.duration = duration
         self.isLocal = isLocal
+        self.sourcePlatform = sourcePlatform
+        self.sourceID = sourceID
     }
 
     var durationText: String {

@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.1.2"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "4"', text)
+        self.assertIn('MARKETING_VERSION: "1.2.0"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "5"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -161,12 +161,14 @@ class SwiftSourceSanityTests(unittest.TestCase):
     EXPECTED_FILES = [
         "App/YueTuneApp.swift",
         "Models/CustomMusicSource.swift",
+        "Models/JSSourceScript.swift",
         "Models/Track.swift",
         "Services/AudioPlayerService.swift",
         "Services/ArtworkLoader.swift",
         "Services/AudiusService.swift",
         "Services/CustomSourceService.swift",
         "Services/ITunesService.swift",
+        "Services/JSSourceEngine.swift",
         "Services/LRCParser.swift",
         "Services/LibraryStore.swift",
         "Services/LyricsService.swift",
@@ -174,6 +176,7 @@ class SwiftSourceSanityTests(unittest.TestCase):
         "Utils/Formatters.swift",
         "Views/Components.swift",
         "Views/DiscoverView.swift",
+        "Views/JSSourcesView.swift",
         "Views/LibraryView.swift",
         "Views/LyricsView.swift",
         "Views/MiniPlayerBar.swift",
@@ -384,7 +387,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.2 (4)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.2.0 (5)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -583,8 +586,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.1.2;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 4;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.2.0;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 5;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -620,7 +623,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.1.2", readme)
+        self.assertIn("1.2.0", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -1169,25 +1172,626 @@ class CustomSourceParsingTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.source)
 
 
-class Version112ContractTests(unittest.TestCase):
+class Version120ContractTests(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertIn('MARKETING_VERSION: "1.1.2"', read("project.yml"))
-        self.assertIn('CURRENT_PROJECT_VERSION: "4"', read("project.yml"))
+        self.assertIn('MARKETING_VERSION: "1.2.0"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "5"', read("project.yml"))
         pbx = read("NOCTRA.xcodeproj/project.pbxproj")
-        self.assertEqual(pbx.count("MARKETING_VERSION = 1.1.2;"), 2)
-        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 4;"), 2)
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.2.0;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 5;"), 2)
         self.assertIn("CustomMusicSource.swift in Sources", pbx)
-        self.assertIn("1.1.2 (4)", read("YueTune/Views/SettingsView.swift"))
-        self.assertIn("YueTune/1.1.2 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        self.assertIn("JSSourceEngine.swift in Sources", pbx)
+        self.assertIn("JSSourceScript.swift in Sources", pbx)
+        self.assertIn("JSSourcesView.swift in Sources", pbx)
+        self.assertIn("1.2.0 (5)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.2.0 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
         readme = read("README.md")
-        self.assertIn("1.1.2", readme)
-        self.assertIn("Build 4", readme)
+        self.assertIn("1.2.0", readme)
+        self.assertIn("Build 5", readme)
         self.assertIn("自定义音乐源", readme)
+        self.assertIn("JS 音源脚本", readme)
 
     def test_no_old_version_leftovers(self):
         for rel in ["project.yml", "README.md", "YueTune/Views/SettingsView.swift", "YueTune/Services/LyricsService.swift"]:
             source = read(rel)
             self.assertNotIn("1.1.1", source, rel)
+            self.assertNotIn("1.1.2", source, rel)
+
+
+# ---------------------------------------------------------------------------
+# Python mirror of JS source header metadata / platform detection
+# ---------------------------------------------------------------------------
+
+JS_PLATFORMS = ["wy", "tx", "kg", "kw", "mg"]
+JS_PLATFORM_RE = re.compile(r"(?m)(?:^|[,{\s])[\"']?(wy|tx|kg|kw|mg)[\"']?\s*:\s*\{")
+
+
+def js_parse_metadata(code: str) -> dict:
+    """Python mirror of JSScriptMetadata.parse(from:) in Models/JSSourceScript.swift."""
+    meta = {"name": "", "description": "", "version": "", "author": "", "homepage": ""}
+    lines = code.splitlines()[:120]
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("/*!"):
+            line = line[3:]
+        elif line.startswith("/**"):
+            line = line[3:]
+        elif line.startswith("/*"):
+            line = line[2:]
+        elif line.startswith("//"):
+            line = line[2:]
+        elif line.startswith("*"):
+            line = line[1:]
+        line = line.strip()
+        if line.endswith("*/"):
+            line = line[:-2].strip()
+        if not line.startswith("@"):
+            continue
+        body = line[1:]
+        parts = body.split(" ", 1)
+        key = parts[0].lower()
+        value = parts[1].strip() if len(parts) > 1 else ""
+        if not value:
+            continue
+        if key == "name":
+            if not meta["name"]:
+                meta["name"] = value
+        elif key in ("description", "desc"):
+            if not meta["description"]:
+                meta["description"] = value
+        elif key == "version":
+            if not meta["version"]:
+                meta["version"] = value
+        elif key in ("author", "authors"):
+            if not meta["author"]:
+                meta["author"] = value
+        elif key in ("homepage", "repository", "repo", "url"):
+            if not meta["homepage"]:
+                meta["homepage"] = value
+    return meta
+
+
+def js_detect_platforms(code: str) -> list[str]:
+    """Python mirror of JSSourceScript.detectPlatforms(in:)."""
+    found = {m.group(1).lower() for m in JS_PLATFORM_RE.finditer(code)}
+    ordered = [p for p in JS_PLATFORMS if p in found]
+    extras = sorted(found - set(ordered))
+    return ordered + extras
+
+
+class JSSourceMetadataParserTests(unittest.TestCase):
+    def test_header_metadata_parser_tokens_in_swift(self):
+        model = read("YueTune/Models/JSSourceScript.swift")
+        for token in [
+            "struct JSScriptMetadata: Codable, Equatable",
+            "static func parse(from code: String) -> JSScriptMetadata",
+            "lines.prefix(120)",
+            'line.hasPrefix("/*!")',
+            'line.hasPrefix("/**")',
+            'line.hasPrefix("//")',
+            'line.hasPrefix("@")',
+            'case "name"',
+            'case "description", "desc"',
+            'case "version"',
+            'case "author", "authors"',
+            'case "homepage", "repository", "repo", "url"',
+        ]:
+            self.assertIn(token, model, token)
+
+    def test_metadata_parser_mirror_block_comment(self):
+        code = """/*!
+ * @name 测试音源
+ * @description 一个用于测试的 LX 风格脚本
+ * @version 1.2.3
+ * @author 测试作者
+ * @homepage https://example.com/source
+ */
+module.exports = {}
+"""
+        meta = js_parse_metadata(code)
+        self.assertEqual(meta["name"], "测试音源")
+        self.assertEqual(meta["description"], "一个用于测试的 LX 风格脚本")
+        self.assertEqual(meta["version"], "1.2.3")
+        self.assertEqual(meta["author"], "测试作者")
+        self.assertEqual(meta["homepage"], "https://example.com/source")
+
+    def test_metadata_parser_mirror_line_comments_and_repository_alias(self):
+        code = """// @name LineSource
+// @version 0.9.0
+// @author Someone
+// @repository https://github.com/example/repo
+// @description Line description
+const x = 1
+"""
+        meta = js_parse_metadata(code)
+        self.assertEqual(meta["name"], "LineSource")
+        self.assertEqual(meta["version"], "0.9.0")
+        self.assertEqual(meta["author"], "Someone")
+        self.assertEqual(meta["homepage"], "https://github.com/example/repo")
+        self.assertEqual(meta["description"], "Line description")
+
+    def test_metadata_parser_mirror_ignores_missing_and_keeps_first(self):
+        code = "@name First\n@name Second\n@version 1.0\n"
+        meta = js_parse_metadata(code)
+        self.assertEqual(meta["name"], "First")
+        self.assertEqual(meta["version"], "1.0")
+        self.assertEqual(meta["description"], "")
+        self.assertEqual(js_parse_metadata(""), {"name": "", "description": "", "version": "", "author": "", "homepage": ""})
+
+    def test_platform_detection_mirror(self):
+        code = """
+send(EVENT_NAMES.inited, {
+  status: true,
+  sources: {
+    'wy': { name: '网易云', actions: ['musicUrl'], qualitys: ['128k', '320k'] },
+    tx: { name: 'QQ', actions: ['musicUrl'] },
+    kg: { name: '酷狗' },
+    kw: { name: '酷我' },
+    mg: { name: '咪咕' }
+  }
+})
+"""
+        self.assertEqual(js_detect_platforms(code), ["wy", "tx", "kg", "kw", "mg"])
+        self.assertEqual(js_detect_platforms("const sources = { 'tx': { name: 'x' } }"), ["tx"])
+        self.assertEqual(js_detect_platforms("const nothing = {}"), [])
+        model = read("YueTune/Models/JSSourceScript.swift")
+        self.assertIn('static let knownPlatforms = ["wy", "tx", "kg", "kw", "mg"]', model)
+        self.assertIn("static func detectPlatforms(in code: String) -> [String]", model)
+        self.assertIn("(?m)(?:^|[,{\\\\s])[\\\"']?(wy|tx|kg|kw|mg)[\\\"']?\\\\s*:\\\\s*\\\\{", model)
+
+
+class JSSourceEngineContractTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = read("YueTune/Services/JSSourceEngine.swift")
+
+    def test_engine_is_clean_room_javascriptcore(self):
+        for token in [
+            "import Foundation",
+            "import JavaScriptCore",
+            "import CryptoKit",
+            "import Compression",
+            "JSContext",
+            "evaluateScript",
+            "invokeMethod",
+            "URLSession",
+            "HTTPURLResponse",
+            "Insecure.MD5",
+            "session.dataTask",
+        ]:
+            self.assertIn(token, self.engine, token)
+        self.assertNotIn("import WebKit", self.engine)
+        self.assertNotIn("WKWebView", self.engine)
+        self.assertNotIn("yuetune_repo", self.engine)
+
+    def test_lx_global_api_surface(self):
+        for token in [
+            "globalThis.lx = lx",
+            "EVENT_NAMES",
+            "request: 'request'",
+            "inited: 'inited'",
+            "updateAlert: 'updateAlert'",
+            "env: 'mobile'",
+            "version: '2.6.0'",
+            "currentScriptInfo",
+            "on: function (eventName, handler)",
+            "send: function (eventName, data)",
+            "request: function (url, options, callback)",
+            "globalThis.__ytSetScriptInfo",
+            "globalThis.__ytInvokeRequest",
+            "globalThis.__ytCompleteHttp",
+            "__ytOnHandler",
+            "__ytSend",
+            "__ytLog",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_request_bridge_supports_method_headers_body_form_timeout(self):
+        for token in [
+            "options.method",
+            "options.headers",
+            "options.body",
+            "options.form",
+            "options.timeout",
+            "request.httpMethod",
+            "request.httpBody",
+            "application/x-www-form-urlencoded",
+            "\"statusCode\": http.statusCode",
+            "\"statusMessage\"",
+            "\"headers\"",
+            "\"body\"",
+            "cb(new Error(String(errMsg)), null, null)",
+            "cb(null, resp, body",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_utils_crypto_buffer_zlib_timers_console(self):
+        for token in [
+            "cryptoApi",
+            "md5: function (input)",
+            "__ytMd5",
+            "YTBuffer",
+            "YTBuffer.from = function",
+            "toString = function (encoding)",
+            "base64",
+            "hex",
+            "zlibApi",
+            "inflate: function",
+            "deflate: function",
+            "__ytZlibInflate",
+            "__ytZlibDeflate",
+            "globalThis.btoa",
+            "globalThis.atob",
+            "globalThis.setTimeout",
+            "globalThis.clearTimeout",
+            "__ytSetTimer",
+            "__ytClearTimer",
+            "globalThis.console",
+            "console",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_runtime_logs_are_bounded(self):
+        for token in [
+            "private let maxLogs = 200",
+            "func appendLog(level: String, message: String)",
+            "logs.removeFirst(logs.count - maxLogs)",
+            "func logsSnapshot() -> [String]",
+            "logger",
+            "func logs(for scriptID: UUID) -> [String]",
+        ]:
+            if token == "logger":
+                continue
+            self.assertIn(token, self.engine, token)
+
+    def test_resolve_stream_url_async_signature_and_timeout(self):
+        compact = re.sub(r"\s+", " ", self.engine)
+        self.assertIn(
+            "func resolveStreamURL( source: String, action: String, musicInfo: [String: Any], quality: String ) async throws -> URL",
+            compact,
+        )
+        self.assertIn("func resolveStreamURL(\n        source: String,\n        action: String,\n        musicInfo: [String: Any],\n        quality: String\n    ) async throws -> URL", self.engine)
+        self.assertIn("static let requestTimeout: TimeInterval = 15", self.engine)
+        self.assertIn("JSSourceError.requestTimeout", self.engine)
+        self.assertIn("DispatchQueue(label:", self.engine)
+        self.assertIn("qos: .userInitiated", self.engine)
+
+    def test_clean_error_messages(self):
+        for token in [
+            "case emptyScript",
+            "case loadFailed(String)",
+            "case initFailed(String)",
+            "case noRequestHandler",
+            "case unsupportedSource(String)",
+            "case requestTimeout",
+            "case scriptError(String)",
+            "case emptyResult",
+            "case invalidURL(String)",
+            "脚本未注册 request 处理器",
+            "脚本解析超时（15 秒）",
+            "脚本返回的地址无效",
+            "脚本加载失败",
+            "初始化失败",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_init_and_request_handler_capture(self):
+        for token in [
+            "hasRequestHandler = true",
+            "handleSend(eventName: String, dataJSON: String)",
+            "guard eventName == \"inited\" else",
+            "sources[\"sources\"]" if False else 'dict["sources"]',
+            "qualitys",
+            "actions",
+            "finishInit(.success(JSSourceInitResult(sources: sourceOrder, message: nil)))",
+            "脚本未调用 send(inited) 注册音源，也未注册 request 处理器",
+            "func resolve(",
+            "if !self.sourceConfigs.isEmpty && self.sourceConfigs[source] == nil",
+            "self.hasRequestHandler",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_metadata_helper_and_thinking_about_raw_script_info(self):
+        for token in [
+            "static func parseMetadata(from code: String) -> JSScriptMetadata",
+            '"rawScript": script.code',
+            '"description": meta.description',
+            '"homepage": meta.homepage',
+            '"author": script.author',
+            '"version": script.version',
+        ]:
+            self.assertIn(token, self.engine, token)
+
+    def test_download_helper_for_url_import(self):
+        for token in [
+            "static func downloadScript(from urlString: String) async throws -> String",
+            "URLSession.shared.data(for: request)",
+            "HTTP \\(http.statusCode)",
+            "YueTune/1.2.0",
+        ]:
+            self.assertIn(token, self.engine, token)
+
+
+class JSSourceScriptStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.model = read("YueTune/Models/JSSourceScript.swift")
+        self.store = read("YueTune/Services/LibraryStore.swift")
+
+    def test_model_fields_match_contract(self):
+        for token in [
+            "struct JSSourceScript: Identifiable, Codable, Hashable",
+            "var id: UUID",
+            "var name: String",
+            "var version: String",
+            "var author: String",
+            "var sourceURL: String?",
+            "var code: String",
+            "var supportedSources: [String]",
+            "var isEnabled: Bool",
+            "var addedAt: Date",
+            "enum JSSourceStatus: Equatable",
+            "case notChecked",
+            "case initializing",
+            "case ready([String])",
+            "case failed(String)",
+            'return "就绪"',
+            'return "加载失败"',
+            "var platformTags: [String]",
+        ]:
+            self.assertIn(token, self.model, token)
+
+    def test_script_body_saved_in_documents_js_sources_folder(self):
+        for token in [
+            'static let jsSourcesDefaultsKey = "yuetune.js.sources"',
+            'static let activeJSSourceDefaultsKey = "yuetune.js.activeSourceID"',
+            'static let jsSourcesFolderName = "js-sources"',
+            'documents.appendingPathComponent(LibraryStore.jsSourcesFolderName, isDirectory: true)',
+            'jsSourcesDirectory.appendingPathComponent("\\(id.uuidString).js")',
+            "try? script.code.write(to: jsScriptFileURL(for: script.id), atomically: true, encoding: .utf8)",
+            "String(contentsOf: bodyURL, encoding: .utf8)",
+            "removeJSScriptBody",
+        ]:
+            self.assertIn(token, self.store, token)
+
+    def test_metadata_only_in_userdefaults_body_kept_out(self):
+        for token in [
+            "private func persistJSSources()",
+            "let metadataOnly = jsSources.map { script -> JSSourceScript in",
+            'copy.code = ""',
+            "UserDefaults.standard.set(data, forKey: LibraryStore.jsSourcesDefaultsKey)",
+            "defaults.data(forKey: LibraryStore.jsSourcesDefaultsKey)",
+        ]:
+            self.assertIn(token, self.store, token)
+
+    def test_library_store_management_api(self):
+        for token in [
+            "@Published var jsSources: [JSSourceScript]",
+            "@Published var activeJSSourceID: UUID?",
+            "@Published var jsSourceStatuses: [UUID: JSSourceStatus]",
+            "func importJSSource(code: String, sourceURL: String? = nil) -> JSSourceScript?",
+            "func verifyJSSource(_ id: UUID) async",
+            "func activateJSSource(_ script: JSSourceScript)",
+            "func deactivateJSSource()",
+            "func toggleJSSourceActive(_ script: JSSourceScript)",
+            "func setJSSourceEnabled(_ script: JSSourceScript, enabled: Bool)",
+            "func deleteJSSource(_ script: JSSourceScript)",
+            "func updateJSSource(_ script: JSSourceScript)",
+            "var activeJSSource: JSSourceScript?",
+            "var hasActiveJSSource: Bool",
+            "func jsSourceStatus(for id: UUID) -> JSSourceStatus",
+            "func jsSourceLogs(for id: UUID) -> [String]",
+            "JSSourceEngine.shared.verify(script)",
+            "JSSourceEngine.shared.invalidate(scriptID:",
+            "JSSourceEngine.shared.setActiveScript(activeJSSource)",
+        ]:
+            self.assertIn(token, self.store, token)
+
+    def test_import_replaces_duplicate_and_selects_active(self):
+        for token in [
+            "if let index = jsSources.firstIndex(where: {",
+            "script.isEnabled = true",
+            "jsSources.append(script)",
+            "activeJSSourceID = script.id",
+            "syncActiveJSSourceToEngine()",
+        ]:
+            self.assertIn(token, self.store, token)
+
+
+class JSSourceImportUITests(unittest.TestCase):
+    def setUp(self):
+        self.view = read("YueTune/Views/JSSourcesView.swift")
+        self.settings = read("YueTune/Views/SettingsView.swift")
+
+    def test_settings_has_js_source_section_alongside_custom_json_sources(self):
+        for token in [
+            'Text("自定义音乐源")',
+            'Text("JS 音源脚本")',
+            "JSSourcesView()",
+            "ForEach(library.customSources)",
+            "CustomSourceEditorView(existing: editingSource)",
+        ]:
+            self.assertIn(token, self.settings, token)
+        self.assertLess(self.settings.index('Text("自定义音乐源")'), self.settings.index('Text("JS 音源脚本")'))
+
+    def test_list_row_shows_name_version_author_tags_and_status(self):
+        for token in [
+            "struct JSSourcesView: View",
+            "ForEach(library.jsSources) { script in",
+            "Text(script.name)",
+            'Text("v\\(script.version)")',
+            'Text("作者：\\(script.author)")',
+            "ForEach(script.platformTags, id: \\.self) { tag in",
+            "Text(tag.uppercased())",
+            "Text(status.title)",
+            "status.failureReason",
+            'Image(systemName: "checkmark.circle.fill")',
+            "library.activeJSSourceID == script.id && script.isEnabled",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_three_import_methods_file_url_paste(self):
+        for token in [
+            "from-file" if False else '.fileImporter(',
+            'UTType(filenameExtension: "js")',
+            'Label("从文件导入", systemImage: "doc.badge.plus")',
+            'Label("从 URL 下载导入", systemImage: "link")',
+            'Label("粘贴脚本代码", systemImage: "square.and.pencil")',
+            'Label("导入脚本", systemImage: "plus.circle.fill")',
+            "handleFileImport",
+            "startAccessingSecurityScopedResource()",
+            "urlImportSheet",
+            "downloadAndImport()",
+            "JSSourceEngine.downloadScript(from: link)",
+            "pasteEditorSheet",
+            "TextEditor(text: $pasteCode)",
+            "pasteAndImport()",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_detail_sheet_shows_info_logs_verify_toggle_delete(self):
+        for token in [
+            "struct JSSourceDetailView: View",
+            "infoRow(\"名称\", script.name)",
+            "infoRow(\"平台\", script.platformTags.isEmpty",
+            'Section("运行日志")',
+            "library.jsSourceLogs(for: scriptID)",
+            'Label("验证初始化", systemImage: "checkmark.seal")',
+            "Text(\"启用为当前 JS 音源\")",
+            "library.activateJSSource(script)",
+            "library.deactivateJSSource()",
+            'Label("删除脚本", systemImage: "trash")',
+            "library.deleteJSSource(script)",
+            "showDeleteConfirm",
+        ]:
+            self.assertIn(token, self.view, token)
+
+    def test_verifying_and_status_labels(self):
+        for token in [
+            "await library.verifyJSSource(",
+            "library.jsSourceStatus(for:",
+            "case .ready(let sources):",
+            'sources.isEmpty ? "就绪" : "就绪 · \\(sources.joined(separator: " / "))"',
+            'return "加载失败 · \\(reason)"',
+        ]:
+            self.assertIn(token, self.view, token)
+
+
+class JSSourcePlaybackHookTests(unittest.TestCase):
+    def setUp(self):
+        self.player = read("YueTune/Services/AudioPlayerService.swift")
+        self.search = read("YueTune/Views/SearchView.swift")
+        self.router = read("YueTune/Services/MusicSourceService.swift")
+
+    def test_search_badge_shows_active_js_source(self):
+        for token in [
+            "library.activeJSSource",
+            'return "JS 音源 · \\(jsSource.name)"',
+            "jsSource.isEnabled",
+        ]:
+            self.assertIn(token, self.search, token)
+
+    def test_player_resolves_js_url_then_falls_back_to_direct_stream(self):
+        for token in [
+            "JSSourceEngine.shared.activeScriptSnapshot()",
+            "activeScript.isEnabled",
+            "JSSourceEngine.shared.resolveStreamURL(for: track)",
+            "hasDirectStream",
+            "playable.streamURL = url.absoluteString",
+            "self.startPlayback(track: playable, autoplay: autoplay, startAt: startAt)",
+            "self.startPlayback(track: track, autoplay: autoplay, startAt: startAt)",
+            "self.player.pause()",
+            "private func startPlayback(track: Track, autoplay: Bool, startAt: TimeInterval)",
+            "!track.isLocal",
+        ]:
+            self.assertIn(token, self.player, token)
+
+    def test_existing_sources_untouched(self):
+        for token in [
+            "AudiusService.shared.search(term: term, limit: limit)",
+            "ITunesService.shared.search(term: term, limit: limit)",
+            "CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)",
+            "case .automatic",
+            "case .itunes",
+            "case .custom",
+        ]:
+            self.assertIn(token, self.router, token)
+
+    def test_engine_has_track_musicinfo_and_convenience_resolver(self):
+        engine = read("YueTune/Services/JSSourceEngine.swift")
+        for token in [
+            "func resolveStreamURL(for track: Track, preferredQuality: String = \"320k\") async -> Result<URL, Error>?",
+            "static func musicInfo(for track: Track, platform: String?) -> [String: Any]",
+            "\"songmid\": rawID",
+            "\"hash\": rawID",
+            "\"keyword\": keyword",
+            "action: \"musicUrl\"",
+        ]:
+            self.assertIn(token, engine, token)
+        track = read("YueTune/Models/Track.swift")
+        for token in ["var sourcePlatform: String?", "var sourceID: String?"]:
+            self.assertIn(token, track, token)
+
+
+class JSSourceProjectRegistrationTests(unittest.TestCase):
+    NEW_FILES = ["JSSourceScript.swift", "JSSourceEngine.swift", "JSSourcesView.swift"]
+
+    def test_all_new_swift_files_registered_in_pbxproj(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        for name in self.NEW_FILES:
+            self.assertTrue((SWIFT_DIR / ("Models/" + name)).is_file() or (SWIFT_DIR / ("Services/" + name)).is_file() or (SWIFT_DIR / ("Views/" + name)).is_file(), name)
+            self.assertIn(f"{name} in Sources", pbx, name)
+            self.assertIn(f"/* {name} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {name};", pbx, name)
+            self.assertIn(f"/* {name} in Sources */ = {{isa = PBXBuildFile; fileRef =", pbx, name)
+        services_line = [line for line in pbx.splitlines() if "/* Services */ = {isa = PBXGroup" in line][0]
+        models_line = [line for line in pbx.splitlines() if "/* Models */ = {isa = PBXGroup" in line][0]
+        views_line = [line for line in pbx.splitlines() if "/* Views */ = {isa = PBXGroup" in line][0]
+        self.assertIn("JSSourceEngine.swift", services_line)
+        self.assertIn("JSSourceScript.swift", models_line)
+        self.assertIn("JSSourcesView.swift", views_line)
+
+    def test_every_swift_file_is_registered(self):
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        for path in swift_files():
+            self.assertIn(f"{path.name} in Sources", pbx, path.name)
+
+    def test_clean_room_js_engine_has_no_copied_or_forbidden_markers(self):
+        patterns = [
+            ("yuetune_repo", re.compile(r"yuetune_repo", re.IGNORECASE)),
+            ("Coda", re.compile(r"(?<![A-Za-z])Coda(?![A-Za-z])")),
+            ("caicai", re.compile(r"caicai", re.IGNORECASE)),
+            ("EmberPlay", re.compile(r"emberplay", re.IGNORECASE)),
+            ("NELLO", re.compile(r"nello", re.IGNORECASE)),
+            ("Moein", re.compile(r"moein", re.IGNORECASE)),
+            ("AGPL", re.compile(r"agpl", re.IGNORECASE)),
+            ("WKWebView", re.compile(r"WKWebView")),
+            ("WebKit", re.compile(r"WebKit")),
+            ("github.com", re.compile(r"github\.com/")),
+        ]
+        for rel in ["YueTune/Services/JSSourceEngine.swift", "YueTune/Models/JSSourceScript.swift", "YueTune/Views/JSSourcesView.swift"]:
+            source = read(rel)
+            for label, pattern in patterns:
+                self.assertIsNone(pattern.search(source), f"{rel} contains {label}")
+
+
+class JSSourcePythonMirrorBehaviourTests(unittest.TestCase):
+    def test_python_metadata_parser_handles_crlf_and_star_lines(self):
+        code = "/*!\r\n * @name CRLF Source\r\n * @version 2.0.0\r\n * @author 作者甲\r\n */\r\nconst lx = globalThis.lx\r\n"
+        meta = js_parse_metadata(code)
+        self.assertEqual(meta["name"], "CRLF Source")
+        self.assertEqual(meta["version"], "2.0.0")
+        self.assertEqual(meta["author"], "作者甲")
+
+    def test_python_platform_detection_orders_known_platforms(self):
+        code = "sources: { mg: {}, kw: {}, 'tx': {} }"
+        self.assertEqual(js_detect_platforms(code), ["tx", "kw", "mg"])
+
+    def test_lx_event_names_contract_values(self):
+        engine = read("YueTune/Services/JSSourceEngine.swift")
+        event_block = engine[engine.index("EVENT_NAMES"): engine.index("version: '2.6.0'")]
+        self.assertIn("request: 'request'", event_block)
+        self.assertIn("inited: 'inited'", event_block)
+        self.assertIn("updateAlert: 'updateAlert'", event_block)
 
 if __name__ == "__main__":
     unittest.main()

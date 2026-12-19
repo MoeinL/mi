@@ -56,6 +56,14 @@ struct SettingsView: View {
                     Text("点选即切换为当前音乐源；接口地址只保存在本机，不会上传到其他位置。")
                 }
 
+                Section {
+                    JSSourcesView()
+                } header: {
+                    Text("JS 音源脚本")
+                } footer: {
+                    Text("兼容标准 LX 风格的 .js 音源脚本。启用后播放歌曲时会优先尝试用当前 JS 音源解析播放地址，失败时自动回退原有直链。")
+                }
+
                 Section("歌词") {
                     Toggle(isOn: $library.lyricsEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -89,7 +97,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.1.2 (4)").foregroundStyle(.secondary)
+                        Text("1.2.0 (5)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")

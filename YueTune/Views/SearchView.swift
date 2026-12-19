@@ -76,6 +76,9 @@ struct SearchView: View {
     }
 
     private var activeSourceLabel: String {
+        if let jsSource = library.activeJSSource, jsSource.isEnabled {
+            return "JS 音源 · \(jsSource.name)"
+        }
         switch library.sourceOption {
         case .automatic:
             return "默认完整曲源 · Audius"
@@ -90,6 +93,9 @@ struct SearchView: View {
     }
 
     private var emptyHint: String {
+        if let jsSource = library.activeJSSource, jsSource.isEnabled {
+            return "播放解析：JS 音源「\(jsSource.name)」，搜索使用下方所选曲源"
+        }
         switch library.sourceOption {
         case .automatic:
             return "输入歌名或歌手，搜索完整曲源"

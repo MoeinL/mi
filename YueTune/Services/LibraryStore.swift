@@ -20,6 +20,20 @@ final class LibraryStore: ObservableObject {
             save()
         }
     }
+    @Published var jsSources: [JSSourceScript] = [] {
+        didSet {
+            guard !isLoading else { return }
+            persistJSSources()
+        }
+    }
+    @Published var activeJSSourceID: UUID? {
+        didSet {
+            guard !isLoading else { return }
+            persistJSSourceSelection()
+            syncActiveJSSourceToEngine()
+        }
+    }
+    @Published var jsSourceStatuses: [UUID: JSSourceStatus] = [:]
     @Published var sourceOption: MusicSourceOption = .automatic { didSet { save() } }
     @Published var lyricsEnabled: Bool = true {
         didSet {
@@ -32,10 +46,14 @@ final class LibraryStore: ObservableObject {
     static let customSourcesDefaultsKey = "yuetune.custom.sources"
     static let activeCustomSourceDefaultsKey = "yuetune.custom.activeSourceID"
     static let legacyCustomAPIURLDefaultsKey = "yuetune.custom.apiURL"
+    static let jsSourcesDefaultsKey = "yuetune.js.sources"
+    static let activeJSSourceDefaultsKey = "yuetune.js.activeSourceID"
+    static let jsSourcesFolderName = "js-sources"
 
     private var isLoading = false
     private let fileURL: URL
     private let audioDirectory: URL
+    private let jsSourcesDirectory: URL
     private let maxRecents = 50
 
     private struct Snapshot: Codable {
@@ -56,13 +74,17 @@ final class LibraryStore: ObservableObject {
         fileURL = folder.appendingPathComponent("library.json")
         audioDirectory = folder.appendingPathComponent("Audio", isDirectory: true)
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+        jsSourcesDirectory = documents.appendingPathComponent(LibraryStore.jsSourcesFolderName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: jsSourcesDirectory, withIntermediateDirectories: true)
         load()
+        syncActiveJSSourceToEngine()
     }
 
     private func load() {
         isLoading = true
         defer { isLoading = false }
         loadCustomSources()
+        loadJSSources()
         var legacySnapshotURL: String?
         if let data = try? Data(contentsOf: fileURL),
            let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) {
@@ -153,6 +175,202 @@ final class LibraryStore: ObservableObject {
 
     var hasCustomSource: Bool {
         !activeCustomAPIURL.isEmpty
+    }
+
+    // MARK: - JS source scripts
+
+    private func loadJSSources() {
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: LibraryStore.jsSourcesDefaultsKey),
+           let decoded = try? JSONDecoder().decode([JSSourceScript].self, from: data) {
+            jsSources = decoded.map { item in
+                var copy = item
+                let bodyURL = jsScriptFileURL(for: item.id)
+                if let body = try? String(contentsOf: bodyURL, encoding: .utf8) {
+                    copy.code = body
+                }
+                return copy
+            }
+        }
+        if let rawID = defaults.string(forKey: LibraryStore.activeJSSourceDefaultsKey),
+           let id = UUID(uuidString: rawID),
+           jsSources.contains(where: { $0.id == id }) {
+            activeJSSourceID = id
+        } else if activeJSSourceID == nil {
+            activeJSSourceID = jsSources.first(where: { $0.isEnabled })?.id ?? jsSources.first?.id
+        }
+    }
+
+    private func jsScriptFileURL(for id: UUID) -> URL {
+        jsSourcesDirectory.appendingPathComponent("\(id.uuidString).js")
+    }
+
+    private func writeJSScriptBody(_ script: JSSourceScript) {
+        try? FileManager.default.createDirectory(at: jsSourcesDirectory, withIntermediateDirectories: true)
+        try? script.code.write(to: jsScriptFileURL(for: script.id), atomically: true, encoding: .utf8)
+    }
+
+    private func removeJSScriptBody(for id: UUID) {
+        try? FileManager.default.removeItem(at: jsScriptFileURL(for: id))
+    }
+
+    /// Saves script metadata in UserDefaults while the script body lives in
+    /// `Documents/js-sources/{id}.js`, so large scripts never bloat UserDefaults.
+    private func persistJSSources() {
+        let metadataOnly = jsSources.map { script -> JSSourceScript in
+            var copy = script
+            copy.code = ""
+            return copy
+        }
+        if let data = try? JSONEncoder().encode(metadataOnly) {
+            UserDefaults.standard.set(data, forKey: LibraryStore.jsSourcesDefaultsKey)
+        }
+        persistJSSourceSelection()
+    }
+
+    private func persistJSSourceSelection() {
+        let defaults = UserDefaults.standard
+        if let id = activeJSSourceID {
+            defaults.set(id.uuidString, forKey: LibraryStore.activeJSSourceDefaultsKey)
+        } else {
+            defaults.removeObject(forKey: LibraryStore.activeJSSourceDefaultsKey)
+        }
+    }
+
+    /// Currently active JS source script (only when enabled).
+    var activeJSSource: JSSourceScript? {
+        guard let id = activeJSSourceID,
+              let script = jsSources.first(where: { $0.id == id }),
+              script.isEnabled else {
+            return nil
+        }
+        return script
+    }
+
+    var hasActiveJSSource: Bool {
+        activeJSSource != nil
+    }
+
+    func jsSourceStatus(for id: UUID) -> JSSourceStatus {
+        jsSourceStatuses[id] ?? .notChecked
+    }
+
+    func jsSourceLogs(for id: UUID) -> [String] {
+        JSSourceEngine.shared.logs(for: id)
+    }
+
+    /// Imports a `.js` script body from a file, URL download or pasted code.
+    @discardableResult
+    func importJSSource(code: String, sourceURL: String? = nil) -> JSSourceScript? {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var script = JSSourceScript(code: trimmed, sourceURL: sourceURL, isEnabled: true)
+        if let index = jsSources.firstIndex(where: {
+            $0.name == script.name && $0.version == script.version &&
+                $0.author == script.author && $0.sourceURL == script.sourceURL
+        }) {
+            let existing = jsSources[index]
+            script.id = existing.id
+            script.addedAt = existing.addedAt
+            script.isEnabled = true
+            jsSources[index] = script
+        } else {
+            jsSources.append(script)
+        }
+        writeJSScriptBody(script)
+        persistJSSources()
+        jsSourceStatuses[script.id] = .notChecked
+        JSSourceEngine.shared.invalidate(scriptID: script.id)
+        activeJSSourceID = script.id
+        syncActiveJSSourceToEngine()
+        let importedID = script.id
+        Task { [weak self] in
+            await self?.verifyJSSource(importedID)
+        }
+        return script
+    }
+
+    /// Re-runs a script in a fresh JavaScriptCore context and updates its status.
+    func verifyJSSource(_ id: UUID) async {
+        guard let script = jsSources.first(where: { $0.id == id }) else { return }
+        await MainActor.run {
+            self.jsSourceStatuses[id] = .initializing
+        }
+        let status = await JSSourceEngine.shared.verify(script)
+        await MainActor.run {
+            guard self.jsSources.contains(where: { $0.id == id }) else { return }
+            self.jsSourceStatuses[id] = status
+            if case .ready(let sources) = status, !sources.isEmpty,
+               let index = self.jsSources.firstIndex(where: { $0.id == id }),
+               self.jsSources[index].supportedSources != sources {
+                self.jsSources[index].supportedSources = sources
+            }
+        }
+    }
+
+    func activateJSSource(_ script: JSSourceScript) {
+        if let index = jsSources.firstIndex(where: { $0.id == script.id }) {
+            jsSources[index].isEnabled = true
+        }
+        activeJSSourceID = script.id
+        syncActiveJSSourceToEngine()
+        if jsSourceStatus(for: script.id) == .notChecked {
+            Task { [weak self] in
+                await self?.verifyJSSource(script.id)
+            }
+        }
+    }
+
+    func deactivateJSSource() {
+        activeJSSourceID = nil
+        syncActiveJSSourceToEngine()
+    }
+
+    func toggleJSSourceActive(_ script: JSSourceScript) {
+        if activeJSSourceID == script.id && script.isEnabled {
+            deactivateJSSource()
+        } else {
+            activateJSSource(script)
+        }
+    }
+
+    func setJSSourceEnabled(_ script: JSSourceScript, enabled: Bool) {
+        guard let index = jsSources.firstIndex(where: { $0.id == script.id }) else { return }
+        jsSources[index].isEnabled = enabled
+        if !enabled, activeJSSourceID == script.id {
+            activeJSSourceID = jsSources.first(where: { $0.isEnabled && $0.id != script.id })?.id
+        } else if enabled, activeJSSourceID == nil {
+            activeJSSourceID = script.id
+        }
+        syncActiveJSSourceToEngine()
+    }
+
+    func deleteJSSource(_ script: JSSourceScript) {
+        jsSources.removeAll { $0.id == script.id }
+        jsSourceStatuses.removeValue(forKey: script.id)
+        removeJSScriptBody(for: script.id)
+        JSSourceEngine.shared.invalidate(scriptID: script.id)
+        if activeJSSourceID == script.id {
+            activeJSSourceID = jsSources.first(where: { $0.isEnabled })?.id ?? jsSources.first?.id
+        }
+        syncActiveJSSourceToEngine()
+    }
+
+    func updateJSSource(_ script: JSSourceScript) {
+        guard let index = jsSources.firstIndex(where: { $0.id == script.id }) else { return }
+        jsSources[index] = script
+        writeJSScriptBody(script)
+        jsSourceStatuses[script.id] = .notChecked
+        JSSourceEngine.shared.invalidate(scriptID: script.id)
+        syncActiveJSSourceToEngine()
+        let id = script.id
+        Task { [weak self] in
+            await self?.verifyJSSource(id)
+        }
+    }
+
+    private func syncActiveJSSourceToEngine() {
+        JSSourceEngine.shared.setActiveScript(activeJSSource)
     }
 
     // MARK: - Custom music sources

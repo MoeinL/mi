@@ -40,6 +40,8 @@ final class AudioPlayerService: NSObject, ObservableObject {
     private var slowBufferingWorkItem: DispatchWorkItem?
     private var wantsPlayback = false
     private var lyricTask: Task<Void, Never>?
+    private var jsResolveTask: Task<Void, Never>?
+    private var loadToken = UUID()
     private var artworkTask: Task<Void, Never>?
     private var remoteArtwork: UIImage?
     private var lastPersist: TimeInterval = 0
@@ -489,6 +491,66 @@ final class AudioPlayerService: NSObject, ObservableObject {
     // MARK: - Loading
 
     private func load(track: Track, autoplay: Bool, startAt: TimeInterval) {
+        jsResolveTask?.cancel()
+        let token = UUID()
+        loadToken = token
+        let hasDirectStream = !(track.streamURL ?? "").isEmpty
+
+        if !track.isLocal,
+           let activeScript = JSSourceEngine.shared.activeScriptSnapshot(),
+           activeScript.isEnabled {
+            currentTrack = track
+            currentTime = startAt
+            duration = track.duration ?? 0
+            resetLyrics()
+            isPlaying = false
+            playbackError = nil
+            wantsPlayback = autoplay
+            clearBuffering()
+            remoteArtwork = nil
+            if autoplay {
+                isBuffering = true
+                beginSlowBufferingWatch()
+            }
+            updateNowPlaying()
+            loadArtwork(for: track)
+            loadLyrics(for: track)
+            persistState()
+
+            jsResolveTask = Task { [weak self] in
+                let outcome = await JSSourceEngine.shared.resolveStreamURL(for: track)
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    guard let self, self.loadToken == token else { return }
+                    if let outcome {
+                        switch outcome {
+                        case .success(let url):
+                            var playable = track
+                            playable.streamURL = url.absoluteString
+                            self.startPlayback(track: playable, autoplay: autoplay, startAt: startAt)
+                        case .failure:
+                            if hasDirectStream {
+                                self.startPlayback(track: track, autoplay: autoplay, startAt: startAt)
+                            } else {
+                                self.player.pause()
+                                self.failPlayback()
+                            }
+                        }
+                    } else if hasDirectStream {
+                        self.startPlayback(track: track, autoplay: autoplay, startAt: startAt)
+                    } else {
+                        self.player.pause()
+                        self.failPlayback()
+                    }
+                }
+            }
+            return
+        }
+
+        startPlayback(track: track, autoplay: autoplay, startAt: startAt)
+    }
+
+    private func startPlayback(track: Track, autoplay: Bool, startAt: TimeInterval) {
         guard let urlString = track.streamURL, !urlString.isEmpty, let url = URL(string: urlString) else { return }
 
         currentTrack = track
