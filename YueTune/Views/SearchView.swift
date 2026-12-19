@@ -82,7 +82,10 @@ struct SearchView: View {
         case .itunes:
             return "iTunes 试听片段"
         case .custom:
-            return library.hasCustomSource ? "使用自定义音乐源" : "自定义源未填写，使用默认曲源"
+            if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
+                return "自定义音乐源 · \(source.displayName)"
+            }
+            return "自定义源未填写，使用默认曲源"
         }
     }
 
@@ -93,7 +96,10 @@ struct SearchView: View {
         case .itunes:
             return "输入歌名或歌手，在线搜索 iTunes 试听"
         case .custom:
-            return library.hasCustomSource ? "将使用自定义音乐源搜索" : "输入歌名或歌手，立即在线搜索"
+            if let source = library.activeCustomSource, !source.trimmedURL.isEmpty {
+                return "将使用「\(source.displayName)」搜索"
+            }
+            return "输入歌名或歌手，立即在线搜索"
         }
     }
 
@@ -178,7 +184,7 @@ struct SearchView: View {
         }
         isSearching = true
         let option = library.sourceOption
-        let custom = library.customAPIURL
+        let customSource = library.activeCustomSource
         searchTask = Task {
             if !immediate {
                 try? await Task.sleep(nanoseconds: 350_000_000)
@@ -189,7 +195,7 @@ struct SearchView: View {
                     term: term,
                     limit: 25,
                     option: option,
-                    customAPIURL: custom
+                    customSource: customSource
                 )
                 if Task.isCancelled { return }
                 await MainActor.run {

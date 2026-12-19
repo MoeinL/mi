@@ -6,11 +6,14 @@ enum MusicSourceOption: String, Codable, CaseIterable, Identifiable {
     case itunes
     case custom
 
+    /// Built-in sources listed above the custom music source manager.
+    static let builtInOptions: [MusicSourceOption] = [.automatic, .itunes]
+
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .automatic: return "默认完整曲源"
+        case .automatic: return "默认完整曲源 · Audius"
         case .itunes: return "iTunes 试听"
         case .custom: return "自定义源"
         }
@@ -20,7 +23,7 @@ enum MusicSourceOption: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .automatic: return "Audius 完整曲库，不可用时自动回退 iTunes 试听"
         case .itunes: return "30 秒试听片段，速度快、覆盖全"
-        case .custom: return "使用自定义 JSON 接口"
+        case .custom: return "使用已选中的自定义音乐源"
         }
     }
 
@@ -40,18 +43,18 @@ enum MusicSourceService {
         term: String,
         limit: Int,
         option: MusicSourceOption,
-        customAPIURL: String
+        customSource: CustomMusicSource?
     ) async throws -> [Track] {
         let tracks: [Track]
         switch option {
         case .itunes:
             tracks = try await ITunesService.shared.search(term: term, limit: limit)
         case .custom:
-            let trimmed = customAPIURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty {
+            let url = customSource?.trimmedURL ?? ""
+            if url.isEmpty {
                 tracks = try await automaticSearch(term: term, limit: limit)
             } else {
-                tracks = try await CustomSourceService.shared.search(term: term, apiURL: trimmed, limit: limit)
+                tracks = try await CustomSourceService.shared.search(term: term, apiURL: url, limit: limit)
             }
         case .automatic:
             tracks = try await automaticSearch(term: term, limit: limit)

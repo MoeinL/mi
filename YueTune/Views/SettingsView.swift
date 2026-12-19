@@ -6,13 +6,14 @@ struct SettingsView: View {
 
     @State private var showClearConfirm = false
     @State private var clearedNotice = false
-    @State private var showSourceHelp = false
+    @State private var showSourceEditor = false
+    @State private var editingSource: CustomMusicSource?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(MusicSourceOption.allCases) { option in
+                    ForEach(MusicSourceOption.builtInOptions) { option in
                         sourceRow(option)
                     }
                 } header: {
@@ -22,39 +23,37 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    HStack(spacing: 8) {
-                        TextField("https://example.com/api/search?q={query}", text: $library.customAPIURL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                        Button {
-                            showSourceHelp = true
-                        } label: {
-                            Image(systemName: "info.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("自定义接口字段说明")
-                        .popover(isPresented: $showSourceHelp, arrowEdge: .top) {
-                            sourceHelp
+                    if library.customSources.isEmpty {
+                        Text("还没有自定义音乐源，点下方添加。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(library.customSources) { source in
+                            customSourceRow(source)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) {
+                                        library.deleteCustomSource(source)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                    Button {
+                                        edit(source)
+                                    } label: {
+                                        Label("编辑", systemImage: "pencil")
+                                    }
+                                    .tint(.blue)
+                                }
                         }
                     }
-                    Text("留空使用默认曲源，支持自定义 JSON 接口。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if library.hasCustomSource {
-                        Button("清除自定义音乐源") {
-                            library.customAPIURL = ""
-                            if library.sourceOption == .custom {
-                                library.sourceOption = .automatic
-                            }
-                        }
-                        .font(.footnote)
+                    Button {
+                        addSource()
+                    } label: {
+                        Label("添加音乐源", systemImage: "plus.circle.fill")
                     }
                 } header: {
                     Text("自定义音乐源")
                 } footer: {
-                    Text("接口地址只保存在本机，不会上传到其他位置。")
+                    Text("点选即切换为当前音乐源；接口地址只保存在本机，不会上传到其他位置。")
                 }
 
                 Section("歌词") {
@@ -90,7 +89,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.1.1 (3)").foregroundStyle(.secondary)
+                        Text("1.1.2 (4)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("最低系统")
@@ -115,6 +114,10 @@ struct SettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showSourceEditor) {
+                CustomSourceEditorView(existing: editingSource)
+                    .environmentObject(library)
+            }
             .confirmationDialog("清除播放缓存与最近播放？", isPresented: $showClearConfirm, titleVisibility: .visible) {
                 Button("清除", role: .destructive) {
                     library.clearRecentsAndCache()
@@ -127,10 +130,20 @@ struct SettingsView: View {
         }
     }
 
+    private func addSource() {
+        editingSource = nil
+        showSourceEditor = true
+    }
+
+    private func edit(_ source: CustomMusicSource) {
+        editingSource = source
+        showSourceEditor = true
+    }
+
     private func sourceRow(_ option: MusicSourceOption) -> some View {
         let selected = library.sourceOption == option
         return Button {
-            library.sourceOption = option
+            library.selectBuiltInSource(option)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: option.symbolName)
@@ -160,17 +173,238 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private var sourceHelp: some View {
+    private func customSourceRow(_ source: CustomMusicSource) -> some View {
+        let selected = library.sourceOption == .custom && library.activeCustomSourceID == source.id
+        return HStack(spacing: 12) {
+            Button {
+                library.selectCustomSource(source)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "curlybraces")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(selected ? Color.white : Color.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            selected ? Color.accentColor : Color(uiColor: .secondarySystemBackground),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.displayName)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(source.trimmedURL)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button {
+                    edit(source)
+                } label: {
+                    Label("编辑", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    library.deleteCustomSource(source)
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// Add or edit one custom JSON music source, with a live endpoint test button.
+struct CustomSourceEditorView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+
+    let existing: CustomMusicSource?
+
+    @State private var name: String
+    @State private var urlTemplate: String
+    @State private var showFieldHelp = false
+    @State private var isTesting = false
+    @State private var testState: TestState = .idle
+
+    private enum TestState: Equatable {
+        case idle
+        case success(Int)
+        case failure(String)
+    }
+
+    init(existing: CustomMusicSource?) {
+        self.existing = existing
+        _name = State(initialValue: existing?.name ?? "")
+        _urlTemplate = State(initialValue: existing?.urlTemplate ?? "")
+    }
+
+    private var trimmedURL: String {
+        urlTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSave: Bool {
+        !trimmedURL.isEmpty
+    }
+
+    private var testMessage: String? {
+        switch testState {
+        case .idle:
+            return nil
+        case .success(let count):
+            return "连接成功 · 返回 \(count) 首"
+        case .failure(let message):
+            return message
+        }
+    }
+
+    private var testSucceeded: Bool {
+        if case .success = testState { return true }
+        return false
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("名称，例如：我的音乐接口", text: $name)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("名称")
+                }
+
+                Section {
+                    HStack(spacing: 8) {
+                        TextField("https://example.com/api/search?q={query}", text: $urlTemplate)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        Button {
+                            showFieldHelp = true
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("自定义接口字段说明")
+                        .popover(isPresented: $showFieldHelp, arrowEdge: .top) {
+                            fieldHelp
+                        }
+                    }
+                } header: {
+                    Text("接口地址")
+                } footer: {
+                    Text("地址可包含 {query} 占位符；未包含时会自动追加 term 与 limit 参数。")
+                }
+
+                Section {
+                    Button {
+                        runTest()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isTesting {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("测试中…")
+                            } else {
+                                Label("测试接口", systemImage: "antenna.radiowaves.left.and.right")
+                            }
+                        }
+                    }
+                    .disabled(isTesting || trimmedURL.isEmpty)
+
+                    if let message = testMessage {
+                        Label(message, systemImage: testSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(testSucceeded ? Color.green : Color.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } header: {
+                    Text("接口测试")
+                } footer: {
+                    Text("会用测试关键词 hello 真实请求一次接口。")
+                }
+            }
+            .navigationTitle(existing == nil ? "添加音乐源" : "编辑音乐源")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .disabled(!canSave)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let url = trimmedURL
+        guard !url.isEmpty else { return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let original = existing {
+            var updated = original
+            updated.name = trimmedName
+            updated.urlTemplate = url
+            library.updateCustomSource(updated)
+        } else {
+            library.addCustomSource(name: trimmedName, urlTemplate: url)
+        }
+        dismiss()
+    }
+
+    private func runTest() {
+        let url = trimmedURL
+        guard !url.isEmpty else {
+            testState = .failure("请先填写接口地址")
+            return
+        }
+        isTesting = true
+        testState = .idle
+        Task {
+            do {
+                let count = try await CustomSourceService.shared.testConnection(apiURL: url, term: "hello")
+                await MainActor.run {
+                    testState = .success(count)
+                    isTesting = false
+                }
+            } catch {
+                await MainActor.run {
+                    testState = .failure(error.localizedDescription)
+                    isTesting = false
+                }
+            }
+        }
+    }
+
+    private var fieldHelp: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("自定义接口字段")
                 .font(.headline)
             Text("地址可包含 {query} 占位符；未包含时会自动追加 term 与 limit 参数。")
-            Text("支持 results / data / tracks 数组或顶层数组。")
-            Text("常用字段：title、artist、album、artwork_url、stream_url、duration。")
+            Text("数组支持顶层数组，或 results / data / songs / list / items / tracks，以及 data.songs、data.list、result.songs。")
+            Text("常用字段：title / name / songName、artist / singer / author / artists、album / albumName、artwork_url / artworkUrl / cover / pic / picUrl、stream_url / streamUrl / url / audio / playUrl / preview_url、duration / dt / length。")
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
         .padding(16)
-        .frame(maxWidth: 300, alignment: .leading)
+        .frame(maxWidth: 320, alignment: .leading)
     }
 }

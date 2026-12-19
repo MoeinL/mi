@@ -104,8 +104,8 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertIn("name: YueTune", text)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: com.yuetune.app", text)
         self.assertIn("PRODUCT_NAME: YueTune", text)
-        self.assertIn('MARKETING_VERSION: "1.1.1"', text)
-        self.assertIn('CURRENT_PROJECT_VERSION: "3"', text)
+        self.assertIn('MARKETING_VERSION: "1.1.2"', text)
+        self.assertIn('CURRENT_PROJECT_VERSION: "4"', text)
         self.assertIn('IPHONEOS_DEPLOYMENT_TARGET: "16.0"', text)
         self.assertIn("INFOPLIST_FILE: YueTune/Info.plist", text)
         self.assertIn("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon", text)
@@ -160,6 +160,7 @@ class InfoPlistTests(unittest.TestCase):
 class SwiftSourceSanityTests(unittest.TestCase):
     EXPECTED_FILES = [
         "App/YueTuneApp.swift",
+        "Models/CustomMusicSource.swift",
         "Models/Track.swift",
         "Services/AudioPlayerService.swift",
         "Services/ArtworkLoader.swift",
@@ -383,7 +384,7 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_settings_view(self):
         source = read("YueTune/Views/SettingsView.swift")
-        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.allCases", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.1 (3)"]:
+        for token in ["自定义音乐源", "音乐源", "MusicSourceOption.builtInOptions", "sourceOption", "自动获取同步歌词", "清除播放缓存与最近播放", "YueTune", "1.1.2 (4)"]:
             self.assertIn(token, source)
 
     def test_source_picker_persistence(self):
@@ -400,6 +401,7 @@ class FeatureContractTests(unittest.TestCase):
         for token in [
             "static func search(",
             "option: MusicSourceOption",
+            "customSource: CustomMusicSource?",
             "ITunesService.shared.search",
             "CustomSourceService.shared.search",
             "AudiusService.shared.search",
@@ -459,13 +461,14 @@ class FeatureContractTests(unittest.TestCase):
 
     def test_concise_settings_hint(self):
         settings = read("YueTune/Views/SettingsView.swift")
-        self.assertIn("留空使用默认曲源，支持自定义 JSON 接口。", settings)
         self.assertIn("info.circle", settings)
         self.assertIn("popover", settings)
-        # the old verbose schema explanation must be gone from the form
+        self.assertIn("https://example.com/api/search?q={query}", settings)
+        # the old verbose schema explanation and bare single URL box must be gone from the form
         self.assertNotIn("同名字段的数组结构", settings)
         self.assertNotIn("支持 { results:", settings)
         self.assertNotIn("可选：填入任意返回 JSON 的音乐 API 地址", settings)
+        self.assertNotIn("TextField(\"https://example.com/api/search?q={query}\", text: $library.customAPIURL)", settings)
 
     def test_bottom_scroll_insets(self):
         mini = read("YueTune/Views/MiniPlayerBar.swift")
@@ -580,8 +583,8 @@ class CleanlinessTests(unittest.TestCase):
         self.assertIn("PRODUCT_NAME = NOCTRA;", pbx)
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.yuetune.app;", pbx)
         self.assertIn("INFOPLIST_FILE = YueTune/Info.plist;", pbx)
-        self.assertIn("MARKETING_VERSION = 1.1.1;", pbx)
-        self.assertIn("CURRENT_PROJECT_VERSION = 3;", pbx)
+        self.assertIn("MARKETING_VERSION = 1.1.2;", pbx)
+        self.assertIn("CURRENT_PROJECT_VERSION = 4;", pbx)
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET = 16.0;", pbx)
         self.assertIn("SWIFT_VERSION = 5.0;", pbx)
         self.assertIn("Assets.xcassets in Resources", pbx)
@@ -617,7 +620,7 @@ class CleanlinessTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("YueTune", readme)
         self.assertIn("com.yuetune.app", readme)
-        self.assertIn("1.1.1", readme)
+        self.assertIn("1.1.2", readme)
         self.assertIn("iOS 16", readme)
         self.assertGreater(len(readme), 200)
 
@@ -848,6 +851,343 @@ class LayoutAndDarkModeTests(unittest.TestCase):
         ]:
             self.assertIn("systemBackground", read(rel), rel)
 
+
+
+# ---------------------------------------------------------------------------
+# Python mirror of CustomSourceService JSON parsing (kept in sync with
+# YueTune/Services/CustomSourceService.swift)
+# ---------------------------------------------------------------------------
+
+CS_ARRAY_KEYS = ["results", "data", "songs", "list", "items", "tracks"]
+
+
+def cs_extract_items(payload):
+    if isinstance(payload, list):
+        return [item for item in payload if isinstance(item, dict)]
+    if not isinstance(payload, dict):
+        return []
+    for key in CS_ARRAY_KEYS:
+        value = payload.get(key)
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+    for container in ("data", "result", "results"):
+        nested = payload.get(container)
+        if isinstance(nested, dict):
+            for key in CS_ARRAY_KEYS:
+                if key == "data":
+                    continue
+                value = nested.get(key)
+                if isinstance(value, list):
+                    return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def cs_first_string(item, keys):
+    for key in keys:
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return str(value)
+    return None
+
+
+def cs_numeric(raw):
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw)
+    if isinstance(raw, str):
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+    return None
+
+
+def cs_artist(item):
+    direct = cs_first_string(item, ["artist", "singer", "author", "artistName"])
+    if direct:
+        return direct
+    for key in ("artists", "artist", "singers"):
+        value = item.get(key)
+        if isinstance(value, list):
+            names = []
+            for element in value:
+                if isinstance(element, str) and element.strip():
+                    names.append(element.strip())
+                elif isinstance(element, dict):
+                    name = cs_first_string(element, ["name", "artistName", "title"])
+                    if name:
+                        names.append(name)
+            if names:
+                return " / ".join(names)
+        if isinstance(value, dict):
+            name = cs_first_string(value, ["name", "artistName"])
+            if name:
+                return name
+    return None
+
+
+def cs_duration(item):
+    for key in ("duration", "length"):
+        value = cs_numeric(item.get(key))
+        if value is not None:
+            return value
+    value = cs_numeric(item.get("trackTimeMillis"))
+    if value is not None:
+        return value / 1000.0
+    value = cs_numeric(item.get("dt"))
+    if value is not None:
+        return value / 1000.0 if value > 1000 else value
+    return None
+
+
+def cs_parse_track(item):
+    title = cs_first_string(item, ["title", "name", "songName", "trackName", "song"])
+    stream = cs_first_string(
+        item,
+        [
+            "stream_url", "streamUrl", "url", "audio", "playUrl",
+            "preview_url", "previewUrl", "audio_url", "src", "play_url",
+        ],
+    )
+    if not title or not stream:
+        return None
+    artist = cs_artist(item) or "未知歌手"
+    album = cs_first_string(item, ["album", "albumName", "collectionName"]) or ""
+    artwork = cs_first_string(
+        item,
+        [
+            "artwork_url", "artworkUrl", "cover", "pic", "picUrl",
+            "artwork", "image", "artworkUrl100", "cover_url", "coverUrl",
+        ],
+    )
+    raw_id = cs_first_string(item, ["id", "trackId", "songId", "mid"]) or f"{title}-{artist}"
+    return {
+        "id": f"custom-{raw_id}",
+        "title": title,
+        "artist": artist,
+        "album": album,
+        "artworkURL": artwork,
+        "streamURL": stream,
+        "duration": cs_duration(item),
+    }
+
+
+class KeyboardMiniPlayerTests(unittest.TestCase):
+    def setUp(self):
+        self.root = read("YueTune/Views/RootView.swift")
+        self.search = read("YueTune/Views/SearchView.swift")
+
+    def test_keyboard_safe_area_ignored_on_root_and_mini_player_overlay(self):
+        token = ".ignoresSafeArea(.keyboard, edges: .bottom)"
+        self.assertGreaterEqual(self.root.count(token), 2, "root container and mini-player overlay must ignore the keyboard safe area")
+        self.assertIn("MiniPlayerBar(onTap:", self.root)
+        self.assertIn("proxy.safeAreaInsets.bottom", self.root)
+        self.assertIn("bottomInset + 52", self.root)
+        # the overlay itself must carry the ignore-keyboard modifier before its transition
+        overlay_idx = self.root.index("MiniPlayerBar(onTap:")
+        ignore_idx = self.root.find(token, overlay_idx)
+        transition_idx = self.root.index(".transition(", overlay_idx)
+        self.assertNotEqual(ignore_idx, -1)
+        self.assertLess(ignore_idx, transition_idx)
+
+    def test_search_header_layout_while_typing(self):
+        # search field and source status label sit above the scrolling results
+        field_idx = self.search.index("searchField")
+        badge_idx = self.search.index("sourceBadge", field_idx)
+        scroll_idx = self.search.index("ScrollView {", field_idx)
+        self.assertLess(field_idx, badge_idx)
+        self.assertLess(badge_idx, scroll_idx)
+        self.assertIn(".scrollDismissesKeyboard(.interactively)", self.search)
+        self.assertIn("activeSourceLabel", self.search)
+
+
+class MultiSourceManagerTests(unittest.TestCase):
+    def setUp(self):
+        self.model = read("YueTune/Models/CustomMusicSource.swift")
+        self.store = read("YueTune/Services/LibraryStore.swift")
+        self.settings = read("YueTune/Views/SettingsView.swift")
+        self.router = read("YueTune/Services/MusicSourceService.swift")
+
+    def test_custom_music_source_model(self):
+        for token in [
+            "struct CustomMusicSource: Identifiable, Codable, Hashable",
+            "var id: UUID",
+            "var name: String",
+            "var urlTemplate: String",
+            "var trimmedURL: String",
+            "var displayName: String",
+            "static func defaultName(for urlTemplate: String) -> String",
+        ]:
+            self.assertIn(token, self.model)
+
+    def test_library_store_persists_custom_sources_in_userdefaults(self):
+        for token in [
+            "@Published var customSources: [CustomMusicSource]",
+            "@Published var activeCustomSourceID: UUID?",
+            'static let customSourcesDefaultsKey = "yuetune.custom.sources"',
+            'static let activeCustomSourceDefaultsKey = "yuetune.custom.activeSourceID"',
+            "persistCustomSources()",
+            "loadCustomSources()",
+            "func addCustomSource(name: String, urlTemplate: String)",
+            "func updateCustomSource(_ source: CustomMusicSource)",
+            "func deleteCustomSource(_ source: CustomMusicSource)",
+            "func selectCustomSource(_ source: CustomMusicSource)",
+            "func selectBuiltInSource(_ option: MusicSourceOption)",
+            "var activeCustomSource: CustomMusicSource?",
+            "var activeCustomAPIURL: String",
+            "UserDefaults.standard",
+        ]:
+            self.assertIn(token, self.store)
+
+    def test_legacy_single_url_migrates_automatically(self):
+        for token in [
+            "var customAPIURL: String? = nil",
+            "legacySnapshotURL = snapshot.customAPIURL",
+            "legacyCustomAPIURLDefaultsKey",
+            "migrateLegacyCustomSourceIfNeeded",
+            "customSources = [migrated]",
+            "activeCustomSourceID = migrated.id",
+        ]:
+            self.assertIn(token, self.store)
+
+    def test_builtin_sources_and_custom_list_ui(self):
+        for token in [
+            '"默认完整曲源 · Audius"',
+            '"iTunes 试听"',
+            "static let builtInOptions: [MusicSourceOption] = [.automatic, .itunes]",
+        ]:
+            self.assertIn(token, self.router)
+        for token in [
+            "ForEach(MusicSourceOption.builtInOptions)",
+            'Text("自定义音乐源")',
+            "ForEach(library.customSources)",
+            ".swipeActions(edge: .trailing",
+            "Menu {",
+            "selectCustomSource(source)",
+            "deleteCustomSource(source)",
+            'Label("添加音乐源", systemImage: "plus.circle.fill")',
+            "sheet(isPresented: $showSourceEditor)",
+            "CustomSourceEditorView(existing: editingSource)",
+            'Text("名称")',
+            'Text("接口地址")',
+            'TextField("https://example.com/api/search?q={query}", text: $urlTemplate)',
+        ]:
+            self.assertIn(token, self.settings)
+
+    def test_test_button_calls_real_endpoint_and_shows_result(self):
+        for token in [
+            'Label("测试接口", systemImage: "antenna.radiowaves.left.and.right")',
+            "CustomSourceService.shared.testConnection(apiURL: url, term: \"hello\")",
+            '"连接成功 · 返回 \\(count) 首"',
+            "error.localizedDescription",
+            "jsonObject(with:",
+            "CustomSourceError.httpStatus",
+            "CustomSourceError.invalidJSON",
+        ]:
+            self.assertIn(token, self.settings + read("YueTune/Services/CustomSourceService.swift"))
+
+    def test_search_views_route_active_custom_source(self):
+        for rel in ["YueTune/Views/SearchView.swift", "YueTune/Views/LibraryView.swift"]:
+            view = read(rel)
+            self.assertIn("library.activeCustomSource", view, rel)
+            self.assertIn("customSource: customSource", view, rel)
+            self.assertNotIn("library.customAPIURL", view, rel)
+
+
+class CustomSourceParsingTests(unittest.TestCase):
+    def setUp(self):
+        self.source = read("YueTune/Services/CustomSourceService.swift")
+
+    def test_expanded_json_shape_tokens_in_swift(self):
+        for token in [
+            "static func isSupportedShape(",
+            "static func extractItems(",
+            "static func track(from item: [String: Any]) -> Track?",
+            "func testConnection(apiURL: String, term: String = \"hello\")",
+            ".deduplicated()",
+            "durationValue",
+            "artistString",
+        ]:
+            self.assertIn(token, self.source)
+        for key in ['"results"', '"data"', '"songs"', '"list"', '"items"', '"tracks"', '"result"']:
+            self.assertIn(key, self.source)
+        for field in [
+            '"songName"', '"singer"', '"author"', '"artists"', '"albumName"',
+            '"pic"', '"picUrl"', '"playUrl"', '"dt"', '"length"',
+        ]:
+            self.assertIn(field, self.source)
+
+    def test_extract_items_all_shapes(self):
+        item = {"title": "Hello", "artist": "Adele", "stream_url": "https://x/a.mp3"}
+        shapes = [
+            [item],
+            {"results": [item]},
+            {"data": [item]},
+            {"songs": [item]},
+            {"list": [item]},
+            {"items": [item]},
+            {"tracks": [item]},
+            {"data": {"songs": [item]}},
+            {"data": {"list": [item]}},
+            {"result": {"songs": [item]}},
+        ]
+        for payload in shapes:
+            self.assertEqual(len(cs_extract_items(payload)), 1, payload)
+        self.assertEqual(cs_extract_items({"unknown": []}), [])
+
+    def test_track_field_variants(self):
+        variants = [
+            {"title": "T1", "artist": "A1", "stream_url": "https://x/1.mp3", "artwork_url": "https://x/1.jpg", "duration": 200.0},
+            {"name": "T2", "singer": "A2", "url": "https://x/2.mp3", "cover": "https://x/2.jpg", "length": 95},
+            {"songName": "T3", "author": "A3", "audio": "https://x/3.mp3", "pic": "https://x/3.jpg", "dt": 245000},
+            {"title": "T4", "artists": ["A4", "B4"], "playUrl": "https://x/4.mp3", "picUrl": "https://x/4.jpg", "dt": 180},
+            {"title": "T5", "artists": [{"name": "A5"}], "preview_url": "https://x/5.mp3", "artworkUrl": "https://x/5.jpg", "duration": "120"},
+            {"name": "T6", "artist": "A6", "streamUrl": "https://x/6.mp3", "cover_url": "https://x/6.jpg", "albumName": "Album6", "duration": 60},
+        ]
+        parsed = [cs_parse_track(item) for item in variants]
+        for track in parsed:
+            self.assertIsNotNone(track)
+        self.assertEqual([t["title"] for t in parsed], ["T1", "T2", "T3", "T4", "T5", "T6"])
+        self.assertEqual([t["artist"] for t in parsed], ["A1", "A2", "A3", "A4 / B4", "A5", "A6"])
+        self.assertEqual([t["streamURL"] for t in parsed], [f"https://x/{i}.mp3" for i in range(1, 7)])
+        self.assertEqual([t["artworkURL"] for t in parsed], [f"https://x/{i}.jpg" for i in range(1, 7)])
+        self.assertEqual(parsed[0]["duration"], 200.0)
+        self.assertEqual(parsed[1]["duration"], 95.0)
+        self.assertEqual(parsed[2]["duration"], 245.0)
+        self.assertEqual(parsed[3]["duration"], 180.0)
+        self.assertEqual(parsed[4]["duration"], 120.0)
+        self.assertEqual(parsed[5]["album"], "Album6")
+        # items without a playable stream are skipped
+        self.assertIsNone(cs_parse_track({"title": "No Stream", "artist": "X"}))
+
+    def test_long_mixes_are_never_filtered(self):
+        long_mix = {"title": "Long Mix", "artist": "DJ", "stream_url": "https://x/long.mp3", "duration": 3086}
+        parsed = cs_parse_track(long_mix)
+        self.assertEqual(parsed["duration"], 3086.0)
+        for forbidden in ["duration >", "duration <", "720", "900", "1200", "filterLong"]:
+            self.assertNotIn(forbidden, self.source)
+
+
+class Version112ContractTests(unittest.TestCase):
+    def test_version_bumped_everywhere(self):
+        self.assertIn('MARKETING_VERSION: "1.1.2"', read("project.yml"))
+        self.assertIn('CURRENT_PROJECT_VERSION: "4"', read("project.yml"))
+        pbx = read("NOCTRA.xcodeproj/project.pbxproj")
+        self.assertEqual(pbx.count("MARKETING_VERSION = 1.1.2;"), 2)
+        self.assertEqual(pbx.count("CURRENT_PROJECT_VERSION = 4;"), 2)
+        self.assertIn("CustomMusicSource.swift in Sources", pbx)
+        self.assertIn("1.1.2 (4)", read("YueTune/Views/SettingsView.swift"))
+        self.assertIn("YueTune/1.1.2 (iOS music player)", read("YueTune/Services/LyricsService.swift"))
+        readme = read("README.md")
+        self.assertIn("1.1.2", readme)
+        self.assertIn("Build 4", readme)
+        self.assertIn("自定义音乐源", readme)
+
+    def test_no_old_version_leftovers(self):
+        for rel in ["project.yml", "README.md", "YueTune/Views/SettingsView.swift", "YueTune/Services/LyricsService.swift"]:
+            source = read(rel)
+            self.assertNotIn("1.1.1", source, rel)
 
 if __name__ == "__main__":
     unittest.main()

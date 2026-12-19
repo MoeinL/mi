@@ -22,15 +22,14 @@ struct RootView: View {
                 }
                 .tint(Color.accentColor)
 
-                if player.currentTrack != nil && !showNowPlaying {
-                    MiniPlayerBar(onTap: { showNowPlaying = true })
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, proxy.safeAreaInsets.bottom + 52)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                miniPlayerOverlay(bottomInset: proxy.safeAreaInsets.bottom)
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: player.currentTrack?.id)
         }
+        // Keep the floating mini player docked to the bottom edge (behind the keyboard):
+        // without this, the keyboard safe area shrinks the GeometryReader and pushes the
+        // mini player up over the 搜索 title and search field while typing.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .fullScreenCover(isPresented: $showNowPlaying) {
             NowPlayingView()
                 .environmentObject(player)
@@ -40,6 +39,18 @@ struct RootView: View {
             if let track = player.currentTrack {
                 library.recordRecent(track)
             }
+        }
+    }
+
+    /// Floating mini player pinned to the screen bottom, ignoring the keyboard safe area.
+    @ViewBuilder
+    private func miniPlayerOverlay(bottomInset: CGFloat) -> some View {
+        if player.currentTrack != nil && !showNowPlaying {
+            MiniPlayerBar(onTap: { showNowPlaying = true })
+                .padding(.horizontal, 12)
+                .padding(.bottom, bottomInset + 52)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 }
